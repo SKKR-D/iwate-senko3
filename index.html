@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>３次選考会 採点システム</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Maru+Gothic:wght@700&display=swap">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:'BIZ UDPGothic','Hiragino Sans','Noto Sans JP',sans-serif;color:#1A1A1A;background:#F3F5FC;-webkit-text-size-adjust:100%}
+button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+.hd{background:#1F2F9E;color:#fff;padding:10px 14px;border-bottom:4px solid #FFE600;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.hd .ttl{flex:1;min-width:0}
+.hd .sub{font-size:12px;opacity:.9}
+.hd h1{margin:0;font-family:'Zen Maru Gothic',sans-serif;font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd .cnt{text-align:right;font-size:12px;line-height:1.3;white-space:nowrap}
+.hd .cnt b{font-size:18px}
+.test{display:inline-block;background:#FFE600;color:#1A1A1A;font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.bar{padding:8px 10px;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.pill{flex:1;height:42px;border-radius:21px;font-size:14px;font-weight:700;border:2px solid #1F2F9E;background:#fff;color:#1F2F9E}
+.pill.on{background:#1F2F9E;color:#fff}
+.sync{font-size:12px;padding:0 12px 4px;color:#555;flex-shrink:0;min-height:16px}
+.sync.ng{color:#C23A32;font-weight:700}
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 8px 8px}
+table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #C9D0F0;border-radius:10px;font-size:16px}
+.t th,.t td{height:44px;padding:0;border-bottom:1px solid #D9DEF3;border-left:1px solid #D9DEF3}
+.t thead th{background:#1F2F9E;color:#fff;font-size:12px;text-align:center;position:sticky;top:0;z-index:1;line-height:1.2}
+.t thead th:first-child{border-top-left-radius:9px}.t thead th:last-child{border-top-right-radius:9px}
+.t th:first-child,.t td:first-child{border-left:none}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:none}
+.pl{text-align:left;padding:0 6px !important;font-weight:400}
+.pl .no{font-size:15px;font-weight:700;color:#1F2F9E;display:inline-block;width:22px}
+.pl .nm{font-size:12px;font-weight:700}
+.pl .ps{font-size:11px}
+.f{color:#1F5FA8}.r{color:#A23B72}.u{color:#555}
+.cell{width:100%;height:44px;border:none;background:transparent;font-size:19px;font-weight:700;color:#1A1A1A;padding:0}
+.cell.e{color:#C23A32}
+td.cur{background:#FFF4A3}
+td.cur .cell{outline:3px solid #1F2F9E;outline-offset:-3px}
+tr.curr .pl{background:#EEF1FB}
+.pad{background:#fff;border-top:2px solid #1F2F9E;padding:8px 12px 12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));flex-shrink:0}
+.pad .what{font-size:14px;margin-bottom:6px}
+.keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.key{height:48px;border-radius:10px;border:2px solid #1F2F9E;background:#fff;color:#1F2F9E;font-size:21px;font-weight:700}
+.key.on{background:#1F2F9E;color:#fff}
+.key:active{background:#DBF0F9}
+.list{display:flex;flex-direction:column;gap:8px}
+.row{background:#fff;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.row .top{display:flex;align-items:center;gap:8px}
+.row .no{width:44px;font-weight:700;color:#1F2F9E}
+.row .nm{flex:1;font-size:15px;font-weight:700}
+.row .nt{font-size:12px;color:#555}
+.row .nt.me{color:#1F7A4B;font-weight:700}
+.row.other .key{border-color:#C9D0F0;color:#8A8FA3}
+.row.other .key.on{background:#C9D0F0;color:#1A1A1A}
+.msg{padding:24px;font-size:15px;line-height:1.7}
+.msg.err{color:#C23A32;font-weight:700}
+/* 集計 */
+.wrap{max-width:1280px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:18px;width:100%}
+.adm{overflow-y:auto;flex:1}
+h2{margin:0;font-family:'Zen Maru Gothic',sans-serif;font-size:18px;color:#1F2F9E}
+.sec{display:flex;flex-direction:column;gap:10px}
+.line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.line h2{flex:1}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.card{background:#fff;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.card .k{font-size:12px;color:#555}
+.card .n{font-size:16px;font-weight:700}
+.ok{color:#1F7A4B;font-weight:700}.ng{color:#B3261E;font-weight:700}
+.btn{height:42px;padding:0 14px;border-radius:10px;border:2px solid #1F2F9E;background:#fff;color:#1F2F9E;font-size:14px;font-weight:700}
+.btn.on{background:#1F2F9E;color:#fff}
+.btn:disabled{opacity:.5}
+.tabs{display:flex;gap:8px}
+.tabs .pill{flex:0 0 auto;padding:0 22px}
+.note{font-size:13px;line-height:1.6;color:#555;margin:0}
+.tw{overflow-x:auto;background:#fff;border-radius:10px;border:1px solid #C9D0F0}
+table.rk{width:100%;min-width:1080px;border-collapse:collapse;font-size:14px}
+.rk th,.rk td{padding:7px 7px;border-bottom:1px solid #D9DEF3;text-align:left;white-space:nowrap}
+.rk thead th{background:#1F2F9E;color:#fff;font-size:13px;position:sticky;top:0}
+.rk .c{text-align:center}.rk .n{text-align:right;font-variant-numeric:tabular-nums}.rk .b{font-weight:700}.rk .g{color:#555}
+.rk tbody tr.p{cursor:pointer}
+.rk tbody tr.p:hover{background:#F3F5FC}
+.rk tr.dt td{background:#F3F5FC;white-space:normal;font-size:13px;line-height:1.6}
+.pos{font-size:12px;padding:2px 8px;border-radius:10px}.pos.f{background:#DBF0F9;color:#1F5FA8}.pos.r{background:#FFEBFF;color:#A23B72}.pos.u{background:#eee;color:#555}
+.dec{font-size:12px;font-weight:700;background:#FFE600;border-radius:4px;padding:2px 8px}
+.inc{font-size:12px;font-weight:700;color:#B3261E}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1A1A1A;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9;max-width:90%}
+.ptitle{display:none}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  body{background:#fff}
+  .app{height:auto}
+  .hd,.noprint{display:none !important}
+  .adm{overflow:visible}
+  .wrap{padding:0;max-width:none}
+  .ptitle{display:block;font-size:16px;font-weight:700;margin:0 0 6px}
+  .tw{overflow:visible;border:none}
+  table.rk{min-width:0;font-size:11px}
+  .rk th,.rk td{padding:3px 4px}
+  .rk thead th{background:#fff;color:#000;border-bottom:2px solid #000}
+  .rk tr.dt{display:none}
+  .dec{background:none;border:1px solid #000}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app"><div class="msg">読み込んでいます…</div></div>
+<script>
+var GAS = 'https://script.google.com/macros/s/AKfycbyzyUvP4Lkq2kPPFU4INRHRkaDo-ETomEHN7m9r6xrljOLQQqaeTVBRLcK5M8HaUtE/exec';
+var T = (location.search.match(/[?&]t=([^&]+)/) || [])[1] || '';
+var ME = null, DAY = '';
+var app = document.getElementById('app');
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function apiGet(params) {
+  var q = 't=' + encodeURIComponent(T);
+  for (var k in params) q += '&' + k + '=' + encodeURIComponent(params[k]);
+  return fetch(GAS + '?' + q).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.ok && !j.conflict) throw new Error(j.error || '読み込みに失敗しました');
+    return j;
+  });
+}
+function apiPost(obj) {
+  obj.t = T;
+  return fetch(GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) })
+    .then(function (r) { return r.json(); });
+}
+function fatal(e) { app.innerHTML = '<div class="msg err">' + esc(e && e.message ? e.message : e) + '</div><div class="msg">電波の良い所で、ページを読み込み直してください。直らないときは坂倉に声をかけてください。</div>'; }
+function toast(s) {
+  var d = document.createElement('div'); d.className = 'toast'; d.textContent = s; document.body.appendChild(d);
+  setTimeout(function () { d.parentNode && d.parentNode.removeChild(d); }, 3000);
+}
+function header(roleLabel, right) {
+  return '<div class="hd"><div class="ttl"><div class="sub">３次選考会　' + esc(dayLabel(DAY)) + (ME.test ? '<span class="test">動作確認用</span>' : '') + '</div>' +
+    '<h1>' + esc(roleLabel) + '　' + esc(ME.name) + '</h1></div>' + (right || '') + '</div>';
+}
+function dayLabel(d) { for (var i = 0; i < ME.days.length; i++) if (ME.days[i].key === d) return ME.days[i].label; return ''; }
+function dayTabs(fn) {
+  if (ME.days.length < 2) return '';
+  var h = '<div class="bar">';
+  ME.days.forEach(function (d) { h += '<button class="pill' + (d.key === DAY ? ' on' : '') + '" onclick="' + fn + '(\'' + d.key + '\')">' + esc(d.short) + '</button>'; });
+  return h + '</div>';
+}
+function fmt(x) {
+  if (x === null || x === undefined) return '－';
+  var s = x.toFixed(2);
+  if (s.slice(-1) === '0') s = s.slice(0, -1);
+  return s;
+}
+function posCls(p) { return p === '前衛' ? 'f' : (p === '後衛' ? 'r' : 'u'); }
+
+/* ========== 起動 ========== */
+if (!T) fatal('カードの二次元コードから開いてください。');
+else apiGet({ action: 'me' }).then(function (j) {
+  ME = j.me; DAY = ME.defaultDay;
+  if (ME.role === '採点') Rater.load();
+  else if (ME.role === '面接') Iv.load();
+  else Adm.load();
+}).catch(fatal);
+
+/* ========== 採点委員 ========== */
+var Rater = {
+  items: ['サービス', 'レシーブ', 'フォア', 'バック', '力'], heads: ['サ', 'レ', 'フ', 'バ', '前衛力<br>後衛力'], maxs: [5, 5, 5, 5, 10],
+  roster: [], vals: {}, cur: [0, 0], dir: 'down', sending: false, failed: false,
+  qkey: function () { return 'senko3_q_' + T; },
+  queue: function () { try { return JSON.parse(localStorage.getItem(this.qkey()) || '[]'); } catch (e) { return []; } },
+  setQueue: function (q) { try { localStorage.setItem(this.qkey(), JSON.stringify(q)); } catch (e) {} },
+  load: function (d) {
+    if (d) DAY = d;
+    app.innerHTML = '<div class="msg">読み込んでいます…</div>';
+    try { Rater.dir = localStorage.getItem('senko3_dir') || 'down'; } catch (e) {}
+    apiGet({ action: 'rater', day: DAY }).then(function (j) {
+      Rater.roster = j.roster; Rater.vals = j.mine || {};
+      Rater.queue().forEach(function (q) { if (q.day === DAY) Rater.vals[q.no + '-' + q.item] = q.v; });
+      Rater.cur = Rater.firstEmpty();
+      Rater.render(); Rater.flush();
+    }).catch(fatal);
+  },
+  firstEmpty: function () {
+    var R = this.roster.length;
+    for (var c = 0; c < 5; c++) for (var r = 0; r < R; r++) if (this.vals[this.roster[r].no + '-' + c] === undefined) return [r, c];
+    return [0, 0];
+  },
+  label: function (r, c) { var p = this.roster[r].pos; return c === 4 ? (p ? p + '力' : '前衛力／後衛力') : this.items[c]; },
+  done: function () { var n = 0, self = this; this.roster.forEach(function (p) { for (var c = 0; c < 5; c++) if (self.vals[p.no + '-' + c] !== undefined) n++; }); return n; },
+  render: function () {
+    var self = this, total = this.roster.length * 5;
+    var h = header('採点委員', '<div class="cnt">入力済み<br><b id="done">' + this.done() + '</b>／' + total + '</div>');
+    h += dayTabs('Rater.load');
+    h += '<div class="bar"><span style="font-size:13px;font-weight:700">押したら</span>' +
+      '<button class="pill' + (this.dir === 'down' ? ' on' : '') + '" onclick="Rater.setDir(\'down\')">↓ 下の選手へ</button>' +
+      '<button class="pill' + (this.dir === 'right' ? ' on' : '') + '" onclick="Rater.setDir(\'right\')">→ 右の項目へ</button></div>';
+    h += '<div class="sync" id="sync"></div><div class="scroll" id="scroll"><table class="t"><thead><tr><th style="width:31%">選手</th>';
+    this.heads.forEach(function (x, i) { h += '<th style="width:' + (i === 4 ? 17 : 13) + '%">' + x + '</th>'; });
+    h += '</tr></thead><tbody>';
+    this.roster.forEach(function (p, r) {
+      h += '<tr id="tr' + r + '"><th class="pl"><span class="no">' + p.no + '</span><span class="nm">' + esc(p.name) + '</span><br><span class="ps ' + posCls(p.pos) + '" style="margin-left:22px">' + esc(p.pos || '前後未定') + '</span></th>';
+      for (var c = 0; c < 5; c++) h += '<td id="c' + r + '_' + c + '"><button class="cell" onclick="Rater.pick(' + r + ',' + c + ')"></button></td>';
+      h += '</tr>';
+    });
+    h += '</tbody></table></div><div class="pad" id="pad"></div>';
+    app.innerHTML = '<div class="app" style="height:100%">' + h + '</div>';
+    for (var r = 0; r < this.roster.length; r++) for (var c = 0; c < 5; c++) this.paintCell(r, c);
+    this.paintCur(); this.paintSync();
+  },
+  paintCell: function (r, c) {
+    var v = this.vals[this.roster[r].no + '-' + c], b = document.querySelector('#c' + r + '_' + c + ' .cell');
+    b.textContent = v === undefined ? '－' : v; b.className = 'cell' + (v === undefined ? ' e' : '');
+    b.setAttribute('aria-label', this.roster[r].name + ' ' + this.label(r, c));
+  },
+  paintCur: function () {
+    var old = document.querySelectorAll('td.cur, tr.curr');
+    for (var i = 0; i < old.length; i++) old[i].className = '';
+    var r = this.cur[0], c = this.cur[1];
+    document.getElementById('c' + r + '_' + c).className = 'cur';
+    document.getElementById('tr' + r).className = 'curr';
+    var p = this.roster[r], max = this.maxs[c], v = this.vals[p.no + '-' + c];
+    var h = '<div class="what"><b>No.' + p.no + '　' + esc(p.name) + '</b>　' + esc(this.label(r, c)) + '（' + max + '点満点）</div><div class="keys">';
+    for (var k = 1; k <= max; k++) h += '<button class="key' + (v === k ? ' on' : '') + '" onclick="Rater.press(' + k + ')">' + k + '</button>';
+    document.getElementById('pad').innerHTML = h + '</div>';
+    var tr = document.getElementById('tr' + r), sc = document.getElementById('scroll');
+    var top = tr.offsetTop, bottom = top + tr.offsetHeight;
+    if (top - 44 < sc.scrollTop) sc.scrollTop = top - 44;
+    else if (bottom > sc.scrollTop + sc.clientHeight) sc.scrollTop = bottom - sc.clientHeight + 8;
+  },
+  setDir: function (d) { this.dir = d; try { localStorage.setItem('senko3_dir', d); } catch (e) {} var b = document.querySelectorAll('.bar .pill'); for (var i = 0; i < b.length; i++) { var t = b[i].textContent; if (t.indexOf('下の') >= 0) b[i].className = 'pill' + (d === 'down' ? ' on' : ''); if (t.indexOf('右の') >= 0) b[i].className = 'pill' + (d === 'right' ? ' on' : ''); } },
+  pick: function (r, c) { this.cur = [r, c]; this.paintCur(); },
+  press: function (v) {
+    var r = this.cur[0], c = this.cur[1], p = this.roster[r];
+    this.vals[p.no + '-' + c] = v; this.paintCell(r, c);
+    var q = this.queue().filter(function (x) { return !(x.day === DAY && x.no === p.no && x.item === c); });
+    q.push({ day: DAY, no: p.no, item: c, v: v }); this.setQueue(q);
+    document.getElementById('done').textContent = this.done();
+    var R = this.roster.length;
+    if (this.dir === 'down') this.cur = r + 1 < R ? [r + 1, c] : [0, Math.min(c + 1, 4)];
+    else this.cur = c + 1 < 5 ? [r, c + 1] : [Math.min(r + 1, R - 1), 0];
+    this.paintCur(); this.flush();
+  },
+  paintSync: function () {
+    var el = document.getElementById('sync'); if (!el) return;
+    var n = this.queue().length;
+    if (!n) { el.className = 'sync'; el.textContent = '入力はすべて保存されています'; }
+    else if (this.failed) { el.className = 'sync ng'; el.textContent = '未送信 ' + n + '件（電波が戻ると自動で送ります。画面は閉じないでください）'; }
+    else { el.className = 'sync'; el.textContent = '保存中…（' + n + '件）'; }
+  },
+  flush: function () {
+    var self = this;
+    if (this.sending) return;
+    var q = this.queue();
+    if (!q.length) { this.failed = false; this.paintSync(); return; }
+    this.sending = true; this.paintSync();
+    var it = q[0];
+    apiPost({ action: 'save', day: it.day, no: it.no, item: it.item, v: it.v }).then(function (j) {
+      if (!j.ok) throw new Error(j.error);
+      var rest = self.queue().filter(function (x) { return !(x.day === it.day && x.no === it.no && x.item === it.item && x.v === it.v); });
+      self.setQueue(rest); self.failed = false; self.sending = false; self.flush();
+    }).catch(function (e) {
+      self.sending = false; self.failed = true; self.paintSync();
+      if (e && e.message && e.message.indexOf('正しくありません') >= 0) { toast(e.message); self.setQueue(self.queue().slice(1)); }
+      setTimeout(function () { self.flush(); }, 4000);
+    });
+  }
+};
+window.addEventListener('online', function () { if (ME && ME.role === '採点') Rater.flush(); });
+
+/* ========== 面接官 ========== */
+var Iv = {
+  roster: [], iv: {}, timer: null, busy: 0,
+  load: function (d) {
+    if (d) DAY = d;
+    app.innerHTML = '<div class="msg">読み込んでいます…</div>';
+    this.fetch(true);
+    clearInterval(this.timer);
+    this.timer = setInterval(function () { if (!Iv.busy) Iv.fetch(false); }, 20000);
+  },
+  fetch: function (first) {
+    apiGet({ action: 'interview', day: DAY }).then(function (j) {
+      Iv.roster = j.roster; Iv.iv = j.iv || {};
+      Iv.render(first);
+    }).catch(function (e) { if (first) fatal(e); });
+  },
+  render: function (first) {
+    var self = this, mine = 0, all = 0;
+    this.roster.forEach(function (p) { var x = self.iv[p.no]; if (x) { all++; if (x.by === ME.name) mine++; } });
+    var sc = document.getElementById('scroll'), pos = sc ? sc.scrollTop : 0;
+    var h = header('面接官', '<div class="cnt">入力済み<br><b>' + all + '</b>／' + this.roster.length + '</div>') + dayTabs('Iv.load');
+    h += '<div class="sync">面接した選手に、面接点（５点満点）を付けてください。あなたの入力：<b>' + mine + '名</b></div>';
+    h += '<div class="scroll" id="scroll"><div class="list">';
+    this.roster.forEach(function (p) {
+      var x = self.iv[p.no], other = x && x.by !== ME.name;
+      h += '<div class="row' + (other ? ' other' : '') + '"><div class="top"><span class="no">No.' + p.no + '</span><span class="nm">' + esc(p.name) + '</span>' +
+        '<span class="nt' + (x && !other ? ' me' : '') + '">' + (x ? (other ? esc(x.by) + 'さんが入力済み' : '入力済み') : '') + '</span></div><div class="keys">';
+      for (var k = 1; k <= 5; k++) h += '<button class="key' + (x && x.v === k ? ' on' : '') + '" onclick="Iv.press(' + p.no + ',' + k + ')">' + k + '</button>';
+      h += '</div></div>';
+    });
+    h += '</div></div>';
+    app.innerHTML = '<div class="app" style="height:100%">' + h + '</div>';
+    document.getElementById('scroll').scrollTop = pos;
+  },
+  press: function (no, v) {
+    var x = this.iv[no], self = this, force = false;
+    if (x && x.by !== ME.name) {
+      if (!confirm(x.by + 'さんが入力済み（' + x.v + '点）です。' + v + '点に書き換えますか？')) return;
+      force = true;
+    }
+    if (x && x.by === ME.name && x.v === v) {
+      if (!confirm('No.' + no + 'の面接点を取り消しますか？')) return;
+      v = 0;
+    }
+    var prev = x;
+    if (v) this.iv[no] = { v: v, by: ME.name }; else delete this.iv[no];
+    this.render(); this.busy++;
+    apiPost({ action: 'saveInt', day: DAY, no: no, v: v, force: force }).then(function (j) {
+      self.busy--;
+      if (j.conflict) { alert(j.by + 'さんが先に入力しました（' + j.v + '点）。もう一度押すと書き換えられます。'); self.fetch(false); return; }
+      if (!j.ok) throw new Error(j.error);
+    }).catch(function (e) {
+      self.busy--;
+      if (prev) self.iv[no] = prev; else delete self.iv[no];
+      self.render();
+      alert('保存できませんでした：' + (e && e.message ? e.message : e) + '\n電波の良い所で、もう一度押してください。');
+    });
+  }
+};
+
+/* ========== 集計 ========== */
+var Adm = {
+  data: null, tab: '全体', open: {}, timer: null,
+  load: function (d) {
+    if (d) DAY = d;
+    this.open = {};
+    app.innerHTML = '<div class="msg">読み込んでいます…</div>';
+    this.fetch(true);
+    clearInterval(this.timer);
+    this.timer = setInterval(function () { Adm.fetch(false); }, 30000);
+  },
+  fetch: function (first) {
+    apiGet({ action: 'admin', day: DAY }).then(function (j) { Adm.data = j; Adm.render(); })
+      .catch(function (e) { if (first) fatal(e); else toast('更新できませんでした：' + e.message); });
+  },
+  list: function () {
+    var ps = this.data.players, t = this.tab;
+    return t === '全体' ? ps : ps.filter(function (p) { return p.pos === t; });
+  },
+  render: function () {
+    var d = this.data, self = this;
+    var sc = document.querySelector('.adm'), pos = sc ? sc.scrollTop : 0;
+    var h = header(ME.role === '管理' ? '集計（管理）' : '集計画面', '<button class="btn noprint" style="background:#fff" onclick="Adm.fetch(false)">更新</button>');
+    h += '<div class="adm"><div class="wrap">' + (ME.days.length > 1 ? '<div class="noprint" style="margin:-8px -10px 0">' + dayTabs('Adm.load') + '</div>' : '');
+    h += '<section class="sec noprint"><div class="line"><h2>入力状況（' + esc(d.updated) + ' 現在）</h2><span class="note">30秒ごとに自動で更新します</span></div><div class="cards">';
+    d.raters.forEach(function (r) {
+      var full = r.done >= r.total;
+      h += '<div class="card"><span class="k">採点委員' + (r.kind === 'テスト' ? '（動作確認）' : '') + '</span><span class="n">' + esc(r.name) + '</span><span class="' + (full ? 'ok' : '') + '">' + r.done + '／' + r.total + 'か所' + (full ? '　完了' : '') + '</span>' +
+        (full ? '' : '<span class="ng" style="font-size:13px">未：No.' + (r.miss.length > 12 ? r.miss.slice(0, 12).join('・') + ' ほか' : r.miss.join('・')) + '</span>') + '</div>';
+    });
+    var n = d.players.length, ivd = n - d.ivMiss.length;
+    h += '<div class="card"><span class="k">面接</span><span class="n">面接点</span><span class="' + (d.ivMiss.length ? '' : 'ok') + '">' + ivd + '／' + n + '名' + (d.ivMiss.length ? '' : '　完了') + '</span>' +
+      (d.ivMiss.length ? '<span class="ng" style="font-size:13px">未：No.' + (d.ivMiss.length > 12 ? d.ivMiss.slice(0, 12).join('・') + ' ほか' : d.ivMiss.join('・')) + '</span>' : '') + '</div>';
+    h += '</div></section>';
+    h += '<section class="sec"><div class="line noprint"><h2>順位表（' + esc(dayLabel(DAY)) + '）</h2>' +
+      '<button class="btn" id="bx1" onclick="Adm.sheet()">スプレッドシートに出力</button><button class="btn" onclick="Adm.excel()">Excelで保存</button><button class="btn on" onclick="window.print()">印刷</button></div>';
+    h += '<div class="tabs noprint">';
+    ['全体', '前衛', '後衛'].forEach(function (t) { h += '<button class="pill' + (self.tab === t ? ' on' : '') + '" onclick="Adm.setTab(\'' + t + '\')">' + t + '</button>'; });
+    h += '</div><p class="note noprint">各項目は、採点委員の点から最高点と最低点を１つずつ除いた平均です（採点委員が２名以下のときは平均）。「' + d.raterCount + '名平均」は除かずに計算した合計（比較用）です。同点は名簿順。行を押すと各委員の点が見られます。</p>';
+    h += '<p class="ptitle">３次選考会　順位表　' + esc(dayLabel(DAY)) + '　' + this.tab + '（' + esc(d.updated) + '）</p>';
+    h += '<div class="tw"><table class="rk"><thead><tr><th class="c">順位</th><th class="c">No.</th><th>氏名</th><th>所属</th><th class="c">前後</th><th class="n">サービス</th><th class="n">レシーブ</th><th class="n">フォア</th><th class="n">バック</th><th class="n">前衛力／後衛力</th><th class="n">技能計</th><th class="n">面接</th><th class="n">合計</th><th class="n">' + d.raterCount + '名平均</th><th>備考</th></tr></thead><tbody>';
+    this.list().forEach(function (p, i) {
+      h += '<tr class="p" onclick="Adm.toggle(' + p.no + ')"><td class="c">' + (i + 1) + '</td><td class="c">' + p.no + '</td><th>' + esc(p.name) + '</th><td>' + esc(p.team) + '</td><td class="c"><span class="pos ' + posCls(p.pos) + '">' + esc(p.pos || '未定') + '</span></td>';
+      p.items.forEach(function (x) { h += '<td class="n">' + fmt(x) + '</td>'; });
+      h += '<td class="n">' + fmt(p.skill) + '</td><td class="n">' + (p.iv === null ? '－' : p.iv) + '</td><td class="n b">' + fmt(p.total) + '</td><td class="n g">' + fmt(p.avgTotal) + '</td><td>' +
+        (p.note ? '<span class="dec">' + esc(p.note) + '</span> ' : '') + (p.complete ? '' : '<span class="inc">未入力あり</span>') + '</td></tr>';
+      if (self.open[p.no]) {
+        var t = p.detail.map(function (c, k) {
+          return '<b>' + (k === 4 ? esc((p.pos || '') + '力') : ['サービス', 'レシーブ', 'フォア', 'バック'][k]) + '</b> ' + (c.length ? c.map(function (x) { return esc(x.name.replace(/[\s　]+/g, ' ').split(' ')[0]) + x.v; }).join('・') : '－');
+        }).join('　');
+        h += '<tr class="dt"><td colspan="15">' + t + '　<b>面接</b> ' + (p.iv === null ? '－' : esc(p.ivBy.replace(/[\s　]+/g, ' ').split(' ')[0]) + p.iv) + '</td></tr>';
+      }
+    });
+    h += '</tbody></table></div></section></div></div>';
+    app.innerHTML = '<div class="app" style="height:100%">' + h + '</div>';
+    document.querySelector('.adm').scrollTop = pos;
+  },
+  setTab: function (t) { this.tab = t; this.render(); },
+  toggle: function (no) { this.open[no] = !this.open[no]; this.render(); },
+  sheet: function () {
+    var b = document.getElementById('bx1'); b.disabled = true; b.textContent = '出力中…';
+    apiPost({ action: 'exportSheet', day: DAY }).then(function (j) {
+      if (!j.ok) throw new Error(j.error);
+      b.disabled = false; b.textContent = 'スプレッドシートに出力';
+      toast('連盟のドライブ（02_採点システム）に出力しました');
+      window.open(j.url, '_blank');
+    }).catch(function (e) { b.disabled = false; b.textContent = 'スプレッドシートに出力'; alert('出力できませんでした：' + e.message); });
+  },
+  rowsFor: function (list) {
+    var d = this.data;
+    var head = ['順位', 'No.', '氏名', '所属', '前後', 'サービス', 'レシーブ', 'フォア', 'バック', '前衛力／後衛力', '技能計', '面接', '合計', d.raterCount + '名平均', '備考'];
+    return [head].concat(list.map(function (p, i) {
+      return [i + 1, p.no, p.name, p.team, p.pos].concat(p.items.map(function (x) { return x === null ? '' : x; }),
+        [p.skill, p.iv === null ? '' : p.iv, p.total, p.avgTotal, (p.note || '') + (p.complete ? '' : (p.note ? '／' : '') + '未入力あり')]);
+    }));
+  },
+  excel: function () {
+    var self = this;
+    var go = function () {
+      var d = self.data, ps = d.players, wb = XLSX.utils.book_new();
+      [['全体', ps], ['前衛', ps.filter(function (p) { return p.pos === '前衛'; })], ['後衛', ps.filter(function (p) { return p.pos === '後衛'; })]].forEach(function (s) {
+        var ws = XLSX.utils.aoa_to_sheet(self.rowsFor(s[1]));
+        ws['!cols'] = [{ wch: 5 }, { wch: 5 }, { wch: 12 }, { wch: 22 }, { wch: 5 }, { wch: 8 }, { wch: 8 }, { wch: 7 }, { wch: 7 }, { wch: 12 }, { wch: 7 }, { wch: 5 }, { wch: 7 }, { wch: 8 }, { wch: 20 }];
+        XLSX.utils.book_append_sheet(wb, ws, s[0]);
+      });
+      var dv = [['No.', '氏名', '項目', '採点委員', '点']];
+      ps.slice().sort(function (a, b) { return a.no - b.no; }).forEach(function (p) {
+        p.detail.forEach(function (c, k) { c.forEach(function (x) { dv.push([p.no, p.name, k === 4 ? (p.pos || '') + '力' : ['サービス', 'レシーブ', 'フォア', 'バック'][k], x.name, x.v]); }); });
+        if (p.iv !== null) dv.push([p.no, p.name, '面接', p.ivBy, p.iv]);
+      });
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dv), '採点の明細');
+      var t = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+      XLSX.writeFile(wb, '３次選考会_順位表_' + (DAY === '19' ? '19日女子' : '20日男子') + '_' + z(t.getMonth() + 1) + z(t.getDate()) + '_' + z(t.getHours()) + z(t.getMinutes()) + '.xlsx');
+    };
+    if (window.XLSX) return go();
+    var s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = go; s.onerror = function () { alert('Excelの準備ができませんでした。電波の良い所でもう一度押してください。'); };
+    document.head.appendChild(s);
+  }
+};
+</script>
+</body>
+</html>
