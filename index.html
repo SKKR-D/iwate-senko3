@@ -59,6 +59,16 @@ tr.curr .pl{background:#EEF1FB}
 .row.other .key.on{background:#C9D0F0;color:#1A1A1A}
 .msg{padding:24px;font-size:15px;line-height:1.7}
 .msg.err{color:#C23A32;font-weight:700}
+.narrow{max-width:760px;margin:0 auto;width:100%}
+tr.abs .pl,tr.abs td{background:#EEEEEE}
+tr.abs .cell{color:#777;font-size:13px}
+.row.abs{opacity:.55}
+.edit{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+.sbtn{height:34px;padding:0 12px;border-radius:8px;border:2px solid #1F2F9E;background:#fff;color:#1F2F9E;font-size:13px;font-weight:700}
+.sbtn.on{background:#1F2F9E;color:#fff}
+.sbtn.ab{border-color:#B3261E;color:#B3261E}
+.sbtn.ab.on{background:#B3261E;color:#fff}
+.rk tr.ab td,.rk tr.ab th{color:#888;background:#F5F5F5}
 /* 集計 */
 .wrap{max-width:1280px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:18px;width:100%}
 .adm{overflow-y:auto;flex:1}
@@ -90,6 +100,7 @@ table.rk{width:100%;min-width:1080px;border-collapse:collapse;font-size:14px}
 .inc{font-size:12px;font-weight:700;color:#B3261E}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1A1A1A;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9;max-width:90%}
 .ptitle{display:none}
+@media (max-width:600px){.wrap{padding:10px;gap:14px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.card{padding:8px;font-size:12px}.card .n{font-size:14px}.line .btn{flex:1 1 auto}}
 @media print{
   @page{size:A4 landscape;margin:10mm}
   body{background:#fff}
@@ -179,16 +190,34 @@ var Rater = {
       Rater.cur = Rater.firstEmpty();
       Rater.render(); Rater.flush();
     }).catch(fatal);
+    clearInterval(Rater.timer);
+    Rater.timer = setInterval(function () { Rater.refresh(); }, 60000);
+  },
+  refresh: function () {
+    var self = this, d = DAY;
+    apiGet({ action: 'rater', day: d }).then(function (j) {
+      if (d !== DAY) return;
+      var sig = function (ro) { return ro.map(function (p) { return p.no + p.pos + (p.absent ? 'x' : ''); }).join(','); };
+      if (sig(j.roster) === sig(self.roster)) return;
+      self.roster = j.roster;
+      if (self.roster[self.cur[0]] && self.roster[self.cur[0]].absent) self.cur = self.firstEmpty();
+      var sc = document.getElementById('scroll'), pos = sc ? sc.scrollTop : 0;
+      self.render();
+      document.getElementById('scroll').scrollTop = pos;
+      toast('名簿が更新されました（前衛・後衛または欠席）');
+    }).catch(function () {});
   },
   firstEmpty: function () {
     var R = this.roster.length;
-    for (var c = 0; c < 5; c++) for (var r = 0; r < R; r++) if (this.vals[this.roster[r].no + '-' + c] === undefined) return [r, c];
+    for (var c = 0; c < 5; c++) for (var r = 0; r < R; r++) if (!this.roster[r].absent && this.vals[this.roster[r].no + '-' + c] === undefined) return [r, c];
+    for (var k = 0; k < R; k++) if (!this.roster[k].absent) return [k, 0];
     return [0, 0];
   },
   label: function (r, c) { var p = this.roster[r].pos; return c === 4 ? (p ? p + '力' : '前衛力／後衛力') : this.items[c]; },
-  done: function () { var n = 0, self = this; this.roster.forEach(function (p) { for (var c = 0; c < 5; c++) if (self.vals[p.no + '-' + c] !== undefined) n++; }); return n; },
+  done: function () { var n = 0, self = this; this.roster.forEach(function (p) { if (p.absent) return; for (var c = 0; c < 5; c++) if (self.vals[p.no + '-' + c] !== undefined) n++; }); return n; },
+  active: function () { return this.roster.filter(function (p) { return !p.absent; }).length; },
   render: function () {
-    var self = this, total = this.roster.length * 5;
+    var self = this, total = this.active() * 5;
     var h = header('採点委員', '<div class="cnt">入力済み<br><b id="done">' + this.done() + '</b>／' + total + '</div>');
     h += dayTabs('Rater.load');
     h += '<div class="bar"><span style="font-size:13px;font-weight:700">押したら</span>' +
@@ -198,17 +227,18 @@ var Rater = {
     this.heads.forEach(function (x, i) { h += '<th style="width:' + (i === 4 ? 17 : 13) + '%">' + x + '</th>'; });
     h += '</tr></thead><tbody>';
     this.roster.forEach(function (p, r) {
-      h += '<tr id="tr' + r + '"><th class="pl"><span class="no">' + p.no + '</span><span class="nm">' + esc(p.name) + '</span><br><span class="ps ' + posCls(p.pos) + '" style="margin-left:22px">' + esc(p.pos || '前後未定') + '</span></th>';
-      for (var c = 0; c < 5; c++) h += '<td id="c' + r + '_' + c + '"><button class="cell" onclick="Rater.pick(' + r + ',' + c + ')"></button></td>';
+      h += '<tr id="tr' + r + '"' + (p.absent ? ' class="abs"' : '') + '><th class="pl"><span class="no">' + p.no + '</span><span class="nm">' + esc(p.name) + '</span><br><span class="ps ' + posCls(p.pos) + '" style="margin-left:22px">' + esc(p.pos || '前後未定') + '</span></th>';
+      for (var c = 0; c < 5; c++) h += '<td id="c' + r + '_' + c + '"><button class="cell"' + (p.absent ? ' disabled' : ' onclick="Rater.pick(' + r + ',' + c + ')"') + '></button></td>';
       h += '</tr>';
     });
     h += '</tbody></table></div><div class="pad" id="pad"></div>';
-    app.innerHTML = '<div class="app" style="height:100%">' + h + '</div>';
+    app.innerHTML = '<div class="app narrow" style="height:100%">' + h + '</div>';
     for (var r = 0; r < this.roster.length; r++) for (var c = 0; c < 5; c++) this.paintCell(r, c);
     this.paintCur(); this.paintSync();
   },
   paintCell: function (r, c) {
     var v = this.vals[this.roster[r].no + '-' + c], b = document.querySelector('#c' + r + '_' + c + ' .cell');
+    if (this.roster[r].absent) { b.textContent = c === 2 ? '欠席' : ''; b.className = 'cell'; return; }
     b.textContent = v === undefined ? '－' : v; b.className = 'cell' + (v === undefined ? ' e' : '');
     b.setAttribute('aria-label', this.roster[r].name + ' ' + this.label(r, c));
   },
@@ -235,10 +265,17 @@ var Rater = {
     var q = this.queue().filter(function (x) { return !(x.day === DAY && x.no === p.no && x.item === c); });
     q.push({ day: DAY, no: p.no, item: c, v: v }); this.setQueue(q);
     document.getElementById('done').textContent = this.done();
-    var R = this.roster.length;
-    if (this.dir === 'down') this.cur = r + 1 < R ? [r + 1, c] : [0, Math.min(c + 1, 4)];
-    else this.cur = c + 1 < 5 ? [r, c + 1] : [Math.min(r + 1, R - 1), 0];
+    this.cur = this.next(r, c);
     this.paintCur(); this.flush();
+  },
+  next: function (r, c) {
+    var R = this.roster.length, n = [r, c];
+    for (var g = 0; g < R * 5; g++) {
+      if (this.dir === 'down') n = n[0] + 1 < R ? [n[0] + 1, n[1]] : [0, Math.min(n[1] + 1, 4)];
+      else n = n[1] + 1 < 5 ? [n[0], n[1] + 1] : [Math.min(n[0] + 1, R - 1), 0];
+      if (!this.roster[n[0]].absent) return n;
+    }
+    return [r, c];
   },
   paintSync: function () {
     var el = document.getElementById('sync'); if (!el) return;
@@ -285,12 +322,14 @@ var Iv = {
   },
   render: function (first) {
     var self = this, mine = 0, all = 0;
-    this.roster.forEach(function (p) { var x = self.iv[p.no]; if (x) { all++; if (x.by === ME.name) mine++; } });
+    var act = 0;
+    this.roster.forEach(function (p) { if (p.absent) return; act++; var x = self.iv[p.no]; if (x) { all++; if (x.by === ME.name) mine++; } });
     var sc = document.getElementById('scroll'), pos = sc ? sc.scrollTop : 0;
-    var h = header('面接官', '<div class="cnt">入力済み<br><b>' + all + '</b>／' + this.roster.length + '</div>') + dayTabs('Iv.load');
+    var h = header('面接官', '<div class="cnt">入力済み<br><b>' + all + '</b>／' + act + '</div>') + dayTabs('Iv.load');
     h += '<div class="sync">面接した選手に、面接点（５点満点）を付けてください。あなたの入力：<b>' + mine + '名</b></div>';
     h += '<div class="scroll" id="scroll"><div class="list">';
     this.roster.forEach(function (p) {
+      if (p.absent) { h += '<div class="row abs"><div class="top"><span class="no">No.' + p.no + '</span><span class="nm">' + esc(p.name) + '</span><span class="nt">欠席</span></div></div>'; return; }
       var x = self.iv[p.no], other = x && x.by !== ME.name;
       h += '<div class="row' + (other ? ' other' : '') + '"><div class="top"><span class="no">No.' + p.no + '</span><span class="nm">' + esc(p.name) + '</span>' +
         '<span class="nt' + (x && !other ? ' me' : '') + '">' + (x ? (other ? esc(x.by) + 'さんが入力済み' : '入力済み') : '') + '</span></div><div class="keys">';
@@ -298,7 +337,7 @@ var Iv = {
       h += '</div></div>';
     });
     h += '</div></div>';
-    app.innerHTML = '<div class="app" style="height:100%">' + h + '</div>';
+    app.innerHTML = '<div class="app narrow" style="height:100%">' + h + '</div>';
     document.getElementById('scroll').scrollTop = pos;
   },
   press: function (no, v) {
@@ -357,27 +396,31 @@ var Adm = {
       h += '<div class="card"><span class="k">採点委員' + (r.kind === 'テスト' ? '（動作確認）' : '') + '</span><span class="n">' + esc(r.name) + '</span><span class="' + (full ? 'ok' : '') + '">' + r.done + '／' + r.total + 'か所' + (full ? '　完了' : '') + '</span>' +
         (full ? '' : '<span class="ng" style="font-size:13px">未：No.' + (r.miss.length > 12 ? r.miss.slice(0, 12).join('・') + ' ほか' : r.miss.join('・')) + '</span>') + '</div>';
     });
-    var n = d.players.length, ivd = n - d.ivMiss.length;
+    var n = d.players.filter(function (p) { return !p.absent; }).length, ivd = n - d.ivMiss.length;
     h += '<div class="card"><span class="k">面接</span><span class="n">面接点</span><span class="' + (d.ivMiss.length ? '' : 'ok') + '">' + ivd + '／' + n + '名' + (d.ivMiss.length ? '' : '　完了') + '</span>' +
       (d.ivMiss.length ? '<span class="ng" style="font-size:13px">未：No.' + (d.ivMiss.length > 12 ? d.ivMiss.slice(0, 12).join('・') + ' ほか' : d.ivMiss.join('・')) + '</span>' : '') + '</div>';
+    var und = d.players.filter(function (p) { return !p.absent && !p.pos; }).map(function (p) { return p.no; });
+    var ab = d.players.filter(function (p) { return p.absent; }).map(function (p) { return p.no; });
+    if (und.length) h += '<div class="card"><span class="k">名簿</span><span class="n">前後未定</span><span class="ng" style="font-size:13px">No.' + und.join('・') + (self.canEdit() ? '（行を押して直せます）' : '') + '</span></div>';
+    if (ab.length) h += '<div class="card"><span class="k">名簿</span><span class="n">欠席</span><span style="font-size:13px">No.' + ab.join('・') + '</span></div>';
     h += '</div></section>';
     h += '<section class="sec"><div class="line noprint"><h2>順位表（' + esc(dayLabel(DAY)) + '）</h2>' +
       '<button class="btn" id="bx1" onclick="Adm.sheet()">スプレッドシートに出力</button><button class="btn" onclick="Adm.excel()">Excelで保存</button><button class="btn on" onclick="window.print()">印刷</button></div>';
     h += '<div class="tabs noprint">';
     ['全体', '前衛', '後衛'].forEach(function (t) { h += '<button class="pill' + (self.tab === t ? ' on' : '') + '" onclick="Adm.setTab(\'' + t + '\')">' + t + '</button>'; });
-    h += '</div><p class="note noprint">各項目は、採点委員の点から最高点と最低点を１つずつ除いた平均です（採点委員が２名以下のときは平均）。「' + d.raterCount + '名平均」は除かずに計算した合計（比較用）です。同点は名簿順。行を押すと各委員の点が見られます。</p>';
+    h += '</div><p class="note noprint">各項目は、採点委員の点から最高点と最低点を１つずつ除いた平均です（採点委員が２名以下のときは平均）。「' + d.raterCount + '名平均」は除かずに計算した合計（比較用）です。同点は名簿順。行を押すと各委員の点が見られます' + (this.canEdit() ? '（前衛・後衛の修正と欠席も、ここでできます）' : '') + '。</p>';
     h += '<p class="ptitle">３次選考会　順位表　' + esc(dayLabel(DAY)) + '　' + this.tab + '（' + esc(d.updated) + '）</p>';
     h += '<div class="tw"><table class="rk"><thead><tr><th class="c">順位</th><th class="c">No.</th><th>氏名</th><th>所属</th><th class="c">前後</th><th class="n">サービス</th><th class="n">レシーブ</th><th class="n">フォア</th><th class="n">バック</th><th class="n">前衛力／後衛力</th><th class="n">技能計</th><th class="n">面接</th><th class="n">合計</th><th class="n">' + d.raterCount + '名平均</th><th>備考</th></tr></thead><tbody>';
     this.list().forEach(function (p, i) {
-      h += '<tr class="p" onclick="Adm.toggle(' + p.no + ')"><td class="c">' + (i + 1) + '</td><td class="c">' + p.no + '</td><th>' + esc(p.name) + '</th><td>' + esc(p.team) + '</td><td class="c"><span class="pos ' + posCls(p.pos) + '">' + esc(p.pos || '未定') + '</span></td>';
+      h += '<tr class="p' + (p.absent ? ' ab' : '') + '" onclick="Adm.toggle(' + p.no + ')"><td class="c">' + (p.absent ? '－' : (i + 1)) + '</td><td class="c">' + p.no + '</td><th>' + esc(p.name) + '</th><td>' + esc(p.team) + '</td><td class="c"><span class="pos ' + posCls(p.pos) + '">' + esc(p.pos || '未定') + '</span></td>';
       p.items.forEach(function (x) { h += '<td class="n">' + fmt(x) + '</td>'; });
       h += '<td class="n">' + fmt(p.skill) + '</td><td class="n">' + (p.iv === null ? '－' : p.iv) + '</td><td class="n b">' + fmt(p.total) + '</td><td class="n g">' + fmt(p.avgTotal) + '</td><td>' +
-        (p.note ? '<span class="dec">' + esc(p.note) + '</span> ' : '') + (p.complete ? '' : '<span class="inc">未入力あり</span>') + '</td></tr>';
+        (p.absent ? '<span class="inc">欠席</span>' : (p.note ? '<span class="dec">' + esc(p.note) + '</span> ' : '') + (p.complete ? '' : '<span class="inc">未入力あり</span>')) + '</td></tr>';
       if (self.open[p.no]) {
         var t = p.detail.map(function (c, k) {
           return '<b>' + (k === 4 ? esc((p.pos || '') + '力') : ['サービス', 'レシーブ', 'フォア', 'バック'][k]) + '</b> ' + (c.length ? c.map(function (x) { return esc(x.name.replace(/[\s　]+/g, ' ').split(' ')[0]) + x.v; }).join('・') : '－');
         }).join('　');
-        h += '<tr class="dt"><td colspan="15">' + t + '　<b>面接</b> ' + (p.iv === null ? '－' : esc(p.ivBy.replace(/[\s　]+/g, ' ').split(' ')[0]) + p.iv) + '</td></tr>';
+        h += '<tr class="dt"><td colspan="15">' + t + '　<b>面接</b> ' + (p.iv === null ? '－' : esc(p.ivBy.replace(/[\s　]+/g, ' ').split(' ')[0]) + p.iv) + self.editor(p) + '</td></tr>';
       }
     });
     h += '</tbody></table></div></section></div></div>';
@@ -386,6 +429,21 @@ var Adm = {
   },
   setTab: function (t) { this.tab = t; this.render(); },
   toggle: function (no) { this.open[no] = !this.open[no]; this.render(); },
+  canEdit: function () { return ME.role === '管理' || (ME.test && ME.role === '集計閲覧'); },
+  editor: function (p) {
+    if (!this.canEdit()) return '';
+    var b = function (label, on, js, cls) { return '<button class="sbtn' + (cls || '') + (on ? ' on' : '') + '" onclick="' + js + '">' + label + '</button>'; };
+    return '<div class="edit"><b>前後</b>' + b('前衛', p.pos === '前衛', 'Adm.setPlayer(' + p.no + ',{pos:\'前衛\'})') + b('後衛', p.pos === '後衛', 'Adm.setPlayer(' + p.no + ',{pos:\'後衛\'})') +
+      '<span style="width:12px"></span>' + b(p.absent ? '欠席を取り消す' : '欠席にする', p.absent, 'Adm.setPlayer(' + p.no + ',{absent:' + (p.absent ? 'false' : 'true') + '})', ' ab') + '</div>';
+  },
+  setPlayer: function (no, ch) {
+    var p = this.data.players.filter(function (x) { return x.no === no; })[0];
+    if (ch.pos && ch.pos === p.pos) return;
+    if (ch.absent === true && !confirm('No.' + no + ' ' + p.name + 'を欠席にします。採点・面接・順位から外れます。よろしいですか？')) return;
+    ch.action = 'setPlayer'; ch.day = DAY; ch.no = no;
+    apiPost(ch).then(function (j) { if (!j.ok) throw new Error(j.error); toast('名簿を直しました'); Adm.fetch(false); })
+      .catch(function (e) { alert('直せませんでした：' + e.message); });
+  },
   sheet: function () {
     var b = document.getElementById('bx1'); b.disabled = true; b.textContent = '出力中…';
     apiPost({ action: 'exportSheet', day: DAY }).then(function (j) {
@@ -399,8 +457,8 @@ var Adm = {
     var d = this.data;
     var head = ['順位', 'No.', '氏名', '所属', '前後', 'サービス', 'レシーブ', 'フォア', 'バック', '前衛力／後衛力', '技能計', '面接', '合計', d.raterCount + '名平均', '備考'];
     return [head].concat(list.map(function (p, i) {
-      return [i + 1, p.no, p.name, p.team, p.pos].concat(p.items.map(function (x) { return x === null ? '' : x; }),
-        [p.skill, p.iv === null ? '' : p.iv, p.total, p.avgTotal, (p.note || '') + (p.complete ? '' : (p.note ? '／' : '') + '未入力あり')]);
+      return [p.absent ? '' : i + 1, p.no, p.name, p.team, p.pos].concat(p.items.map(function (x) { return x === null ? '' : x; }),
+        [p.skill, p.iv === null ? '' : p.iv, p.total, p.avgTotal, p.absent ? '欠席' : (p.note || '') + (p.complete ? '' : (p.note ? '／' : '') + '未入力あり')]);
     }));
   },
   excel: function () {
