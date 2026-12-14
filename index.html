@@ -25,6 +25,9 @@ button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparen
 .pill.on{background:#1F2F9E;color:#fff}
 .sync{font-size:12px;padding:0 12px 4px;color:#555;flex-shrink:0;min-height:16px}
 .sync.ng{color:#C23A32;font-weight:700}
+.sync.wait{background:#FFF4A3;color:#1A1A1A;font-weight:700;padding:4px 12px}
+.t td.tot{background:#F3F5FC;text-align:center;font-weight:700;font-size:15px;line-height:1.15}
+.t td.tot small{display:block;font-size:10px;font-weight:400;color:#555}
 .scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 8px 8px}
 table.t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #C9D0F0;border-radius:10px;font-size:16px}
 .t th,.t td{height:44px;padding:0;border-bottom:1px solid #D9DEF3;border-left:1px solid #D9DEF3}
@@ -162,6 +165,17 @@ function fmt(x) {
   if (s.slice(-1) === '0') s = s.slice(0, -1);
   return s;
 }
+function gradeLabel(g) { return g === '1' ? '１年' : (g === '2' ? '２年' : (g === '3' ? '３年' : g + '年')); }
+function rankOf(list) {
+  var r = [], rk = 0, k = 0, prev = null;
+  list.forEach(function (p) {
+    if (p.absent) { r.push('－'); return; }
+    k++;
+    if (prev === null || Math.abs(p.total - prev) > 1e-9) rk = k;
+    r.push(rk); prev = p.total;
+  });
+  return r;
+}
 function posCls(p) { return p === '前衛' ? 'f' : (p === '後衛' ? 'r' : 'u'); }
 
 /* ========== 起動 ========== */
@@ -175,7 +189,7 @@ else apiGet({ action: 'me' }).then(function (j) {
 
 /* ========== 採点委員 ========== */
 var Rater = {
-  items: ['サービス', 'レシーブ', 'フォア', 'バック', '力'], heads: ['サ', 'レ', 'フ', 'バ', '前衛力<br>後衛力'], maxs: [5, 5, 5, 5, 10],
+  items: ['サービス', 'レシーブ', 'フォア', 'バック', '力'], heads: ['サ', 'レ', 'フ', 'バ', '前衛力<br>後衛力', '計<br>順位'], maxs: [5, 5, 5, 5, 10],
   roster: [], vals: {}, cur: [0, 0], dir: 'down', sending: false, failed: false,
   qkey: function () { return 'senko3_q_' + T; },
   queue: function () { try { return JSON.parse(localStorage.getItem(this.qkey()) || '[]'); } catch (e) { return []; } },
@@ -223,18 +237,31 @@ var Rater = {
     h += '<div class="bar"><span style="font-size:13px;font-weight:700">押したら</span>' +
       '<button class="pill' + (this.dir === 'down' ? ' on' : '') + '" onclick="Rater.setDir(\'down\')">↓ 下の選手へ</button>' +
       '<button class="pill' + (this.dir === 'right' ? ' on' : '') + '" onclick="Rater.setDir(\'right\')">→ 右の項目へ</button></div>';
-    h += '<div class="sync" id="sync"></div><div class="scroll" id="scroll"><table class="t"><thead><tr><th style="width:31%">選手</th>';
-    this.heads.forEach(function (x, i) { h += '<th style="width:' + (i === 4 ? 17 : 13) + '%">' + x + '</th>'; });
+    h += '<div class="sync" id="sync"></div><div class="scroll" id="scroll"><table class="t"><thead><tr><th style="width:29%">選手</th>';
+    this.heads.forEach(function (x, i) { h += '<th style="width:' + (i === 4 ? 14 : (i === 5 ? 9 : 12)) + '%">' + x + '</th>'; });
     h += '</tr></thead><tbody>';
     this.roster.forEach(function (p, r) {
-      h += '<tr id="tr' + r + '"' + (p.absent ? ' class="abs"' : '') + '><th class="pl"><span class="no">' + p.no + '</span><span class="nm">' + esc(p.name) + '</span><br><span class="ps ' + posCls(p.pos) + '" style="margin-left:22px">' + esc(p.pos || '前後未定') + '</span></th>';
+      h += '<tr id="tr' + r + '"' + (p.absent ? ' class="abs"' : '') + '><th class="pl"><span class="no">' + p.no + '</span><span class="nm">' + esc(p.name) + '</span><br><span class="ps ' + posCls(p.pos) + '" style="margin-left:22px">' + esc(p.pos || '前後未定') + (p.grade ? '・' + gradeLabel(p.grade) : '') + '</span></th>';
       for (var c = 0; c < 5; c++) h += '<td id="c' + r + '_' + c + '"><button class="cell"' + (p.absent ? ' disabled' : ' onclick="Rater.pick(' + r + ',' + c + ')"') + '></button></td>';
-      h += '</tr>';
+      h += '<td class="tot" id="t' + r + '"></td></tr>';
     });
     h += '</tbody></table></div><div class="pad" id="pad"></div>';
     app.innerHTML = '<div class="app narrow" style="height:100%">' + h + '</div>';
     for (var r = 0; r < this.roster.length; r++) for (var c = 0; c < 5; c++) this.paintCell(r, c);
-    this.paintCur(); this.paintSync();
+    this.paintCur(); this.paintSync(); this.paintTotals();
+  },
+  paintTotals: function () {
+    var self = this, sums = this.roster.map(function (p) {
+      if (p.absent) return null;
+      var s = 0, n = 0;
+      for (var c = 0; c < 5; c++) { var v = self.vals[p.no + '-' + c]; if (v !== undefined) { s += v; n++; } }
+      return n ? s : null;
+    });
+    var sorted = sums.filter(function (s) { return s !== null; }).sort(function (a, b) { return b - a; });
+    sums.forEach(function (s, r) {
+      var el = document.getElementById('t' + r); if (!el) return;
+      el.innerHTML = s === null ? '' : s + '<small>' + (sorted.indexOf(s) + 1) + '位</small>';
+    });
   },
   paintCell: function (r, c) {
     var v = this.vals[this.roster[r].no + '-' + c], b = document.querySelector('#c' + r + '_' + c + ' .cell');
@@ -265,6 +292,7 @@ var Rater = {
     var q = this.queue().filter(function (x) { return !(x.day === DAY && x.no === p.no && x.item === c); });
     q.push({ day: DAY, no: p.no, item: c, v: v }); this.setQueue(q);
     document.getElementById('done').textContent = this.done();
+    this.paintTotals();
     this.cur = this.next(r, c);
     this.paintCur(); this.flush();
   },
@@ -282,7 +310,7 @@ var Rater = {
     var n = this.queue().length;
     if (!n) { el.className = 'sync'; el.textContent = '入力はすべて保存されています'; }
     else if (this.failed) { el.className = 'sync ng'; el.textContent = '未送信 ' + n + '件（電波が戻ると自動で送ります。画面は閉じないでください）'; }
-    else { el.className = 'sync'; el.textContent = '保存中…（' + n + '件）'; }
+    else { el.className = 'sync wait'; el.textContent = '保存中…（' + n + '件）　送り終わるまで画面を閉じないでください'; }
   },
   flush: function () {
     var self = this;
@@ -290,10 +318,10 @@ var Rater = {
     var q = this.queue();
     if (!q.length) { this.failed = false; this.paintSync(); return; }
     this.sending = true; this.paintSync();
-    var it = q[0];
-    apiPost({ action: 'save', day: it.day, no: it.no, item: it.item, v: it.v }).then(function (j) {
+    var batch = q.slice(0, 60);
+    apiPost({ action: 'saveMany', items: batch }).then(function (j) {
       if (!j.ok) throw new Error(j.error);
-      var rest = self.queue().filter(function (x) { return !(x.day === it.day && x.no === it.no && x.item === it.item && x.v === it.v); });
+      var rest = self.queue().filter(function (x) { return !batch.some(function (it) { return x.day === it.day && x.no === it.no && x.item === it.item && x.v === it.v; }); });
       self.setQueue(rest); self.failed = false; self.sending = false; self.flush();
     }).catch(function (e) {
       self.sending = false; self.failed = true; self.paintSync();
@@ -378,8 +406,9 @@ var Adm = {
     this.timer = setInterval(function () { Adm.fetch(false); }, 30000);
   },
   fetch: function (first) {
+    var hb = document.querySelector('.hd .btn'); if (hb) hb.textContent = '更新中…';
     apiGet({ action: 'admin', day: DAY }).then(function (j) { Adm.data = j; Adm.render(); })
-      .catch(function (e) { if (first) fatal(e); else toast('更新できませんでした：' + e.message); });
+      .catch(function (e) { if (hb) hb.textContent = '更新'; if (first) fatal(e); else toast('更新できませんでした：' + e.message); });
   },
   list: function () {
     var ps = this.data.players, t = this.tab;
@@ -408,11 +437,12 @@ var Adm = {
       '<button class="btn" id="bx1" onclick="Adm.sheet()">スプレッドシートに出力</button><button class="btn" onclick="Adm.excel()">Excelで保存</button><button class="btn on" onclick="window.print()">印刷</button></div>';
     h += '<div class="tabs noprint">';
     ['全体', '前衛', '後衛'].forEach(function (t) { h += '<button class="pill' + (self.tab === t ? ' on' : '') + '" onclick="Adm.setTab(\'' + t + '\')">' + t + '</button>'; });
-    h += '</div><p class="note noprint">各項目は、採点委員の点から最高点と最低点を１つずつ除いた平均です（採点委員が２名以下のときは平均）。「' + d.raterCount + '名平均」は除かずに計算した合計（比較用）です。同点は名簿順。行を押すと各委員の点が見られます' + (this.canEdit() ? '（前衛・後衛の修正と欠席も、ここでできます）' : '') + '。</p>';
+    h += '</div><p class="note noprint">各項目は、採点委員の点から最高点と最低点を１つずつ除いた平均です（採点委員が２名以下のときは平均）。「' + d.raterCount + '名平均」は除かずに計算した合計（比較用）です。同点は同じ順位で、並びは名簿順です。行を押すと各委員の点が見られます' + (this.canEdit() ? '（前衛・後衛の修正と欠席も、ここでできます）' : '') + '。</p>';
     h += '<p class="ptitle">３次選考会　順位表　' + esc(dayLabel(DAY)) + '　' + this.tab + '（' + esc(d.updated) + '）</p>';
-    h += '<div class="tw"><table class="rk"><thead><tr><th class="c">順位</th><th class="c">No.</th><th>氏名</th><th>所属</th><th class="c">前後</th><th class="n">サービス</th><th class="n">レシーブ</th><th class="n">フォア</th><th class="n">バック</th><th class="n">前衛力／後衛力</th><th class="n">技能計</th><th class="n">面接</th><th class="n">合計</th><th class="n">' + d.raterCount + '名平均</th><th>備考</th></tr></thead><tbody>';
-    this.list().forEach(function (p, i) {
-      h += '<tr class="p' + (p.absent ? ' ab' : '') + '" onclick="Adm.toggle(' + p.no + ')"><td class="c">' + (p.absent ? '－' : (i + 1)) + '</td><td class="c">' + p.no + '</td><th>' + esc(p.name) + '</th><td>' + esc(p.team) + '</td><td class="c"><span class="pos ' + posCls(p.pos) + '">' + esc(p.pos || '未定') + '</span></td>';
+    h += '<div class="tw"><table class="rk"><thead><tr><th class="c">順位</th><th class="c">No.</th><th>氏名</th><th class="c">学年</th><th>所属</th><th class="c">前後</th><th class="n">サービス</th><th class="n">レシーブ</th><th class="n">フォア</th><th class="n">バック</th><th class="n">前衛力／後衛力</th><th class="n">技能計</th><th class="n">面接</th><th class="n">合計</th><th class="n">' + d.raterCount + '名平均</th><th>備考</th></tr></thead><tbody>';
+    var lst = this.list(), rks = rankOf(lst);
+    lst.forEach(function (p, i) {
+      h += '<tr class="p' + (p.absent ? ' ab' : '') + '" onclick="Adm.toggle(' + p.no + ')"><td class="c">' + rks[i] + '</td><td class="c">' + p.no + '</td><th>' + esc(p.name) + '</th><td class="c">' + (p.grade ? gradeLabel(p.grade) : '') + '</td><td>' + esc(p.team) + '</td><td class="c"><span class="pos ' + posCls(p.pos) + '">' + esc(p.pos || '未定') + '</span></td>';
       p.items.forEach(function (x) { h += '<td class="n">' + fmt(x) + '</td>'; });
       h += '<td class="n">' + fmt(p.skill) + '</td><td class="n">' + (p.iv === null ? '－' : p.iv) + '</td><td class="n b">' + fmt(p.total) + '</td><td class="n g">' + fmt(p.avgTotal) + '</td><td>' +
         (p.absent ? '<span class="inc">欠席</span>' : (p.note ? '<span class="dec">' + esc(p.note) + '</span> ' : '') + (p.complete ? '' : '<span class="inc">未入力あり</span>')) + '</td></tr>';
@@ -420,7 +450,7 @@ var Adm = {
         var t = p.detail.map(function (c, k) {
           return '<b>' + (k === 4 ? esc((p.pos || '') + '力') : ['サービス', 'レシーブ', 'フォア', 'バック'][k]) + '</b> ' + (c.length ? c.map(function (x) { return esc(x.name.replace(/[\s　]+/g, ' ').split(' ')[0]) + x.v; }).join('・') : '－');
         }).join('　');
-        h += '<tr class="dt"><td colspan="15">' + t + '　<b>面接</b> ' + (p.iv === null ? '－' : esc(p.ivBy.replace(/[\s　]+/g, ' ').split(' ')[0]) + p.iv) + self.editor(p) + '</td></tr>';
+        h += '<tr class="dt"><td colspan="16">' + t + '　<b>面接</b> ' + (p.iv === null ? '－' : esc(p.ivBy.replace(/[\s　]+/g, ' ').split(' ')[0]) + p.iv) + self.editor(p) + '</td></tr>';
       }
     });
     h += '</tbody></table></div></section></div></div>';
@@ -455,9 +485,10 @@ var Adm = {
   },
   rowsFor: function (list) {
     var d = this.data;
-    var head = ['順位', 'No.', '氏名', '所属', '前後', 'サービス', 'レシーブ', 'フォア', 'バック', '前衛力／後衛力', '技能計', '面接', '合計', d.raterCount + '名平均', '備考'];
+    var rk = rankOf(list).map(function (x) { return x === '－' ? '' : x; });
+    var head = ['順位', 'No.', '氏名', '学年', '所属', '前後', 'サービス', 'レシーブ', 'フォア', 'バック', '前衛力／後衛力', '技能計', '面接', '合計', d.raterCount + '名平均', '備考'];
     return [head].concat(list.map(function (p, i) {
-      return [p.absent ? '' : i + 1, p.no, p.name, p.team, p.pos].concat(p.items.map(function (x) { return x === null ? '' : x; }),
+      return [rk[i], p.no, p.name, p.grade ? Number(p.grade) : '', p.team, p.pos].concat(p.items.map(function (x) { return x === null ? '' : x; }),
         [p.skill, p.iv === null ? '' : p.iv, p.total, p.avgTotal, p.absent ? '欠席' : (p.note || '') + (p.complete ? '' : (p.note ? '／' : '') + '未入力あり')]);
     }));
   },
@@ -467,7 +498,7 @@ var Adm = {
       var d = self.data, ps = d.players, wb = XLSX.utils.book_new();
       [['全体', ps], ['前衛', ps.filter(function (p) { return p.pos === '前衛'; })], ['後衛', ps.filter(function (p) { return p.pos === '後衛'; })]].forEach(function (s) {
         var ws = XLSX.utils.aoa_to_sheet(self.rowsFor(s[1]));
-        ws['!cols'] = [{ wch: 5 }, { wch: 5 }, { wch: 12 }, { wch: 22 }, { wch: 5 }, { wch: 8 }, { wch: 8 }, { wch: 7 }, { wch: 7 }, { wch: 12 }, { wch: 7 }, { wch: 5 }, { wch: 7 }, { wch: 8 }, { wch: 20 }];
+        ws['!cols'] = [{ wch: 5 }, { wch: 5 }, { wch: 12 }, { wch: 5 }, { wch: 22 }, { wch: 5 }, { wch: 8 }, { wch: 8 }, { wch: 7 }, { wch: 7 }, { wch: 12 }, { wch: 7 }, { wch: 5 }, { wch: 7 }, { wch: 8 }, { wch: 20 }];
         XLSX.utils.book_append_sheet(wb, ws, s[0]);
       });
       var dv = [['No.', '氏名', '項目', '採点委員', '点']];
