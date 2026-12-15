@@ -149,7 +149,7 @@ function apiPost(obj) {
   return fetch(GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) })
     .then(function (r) { return r.json(); });
 }
-function fatal(e) { app.innerHTML = '<div class="msg err">' + esc(e && e.message ? e.message : e) + '</div><div class="msg">電波の良い所で、ページを読み込み直してください。直らないときは坂倉に声をかけてください。</div>'; }
+function fatal(e) { var m = e && e.message ? e.message : String(e); app.innerHTML = '<div class="msg err">' + esc(m) + '</div>' + (/^このカードは|終わりました/.test(m) ? '' : '<div class="msg">電波の良い所で、ページを読み込み直してください。直らないときは坂倉に声をかけてください。</div>'); }
 function toast(s) {
   var d = document.createElement('div'); d.className = 'toast'; d.textContent = s; document.body.appendChild(d);
   setTimeout(function () { d.parentNode && d.parentNode.removeChild(d); }, 3000);
