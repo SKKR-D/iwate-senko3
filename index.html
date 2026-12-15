@@ -72,6 +72,12 @@ tr.abs .cell{color:#777;font-size:13px}
 .sbtn.ab{border-color:#B3261E;color:#B3261E}
 .sbtn.ab.on{background:#B3261E;color:#fff}
 .rk tr.ab td,.rk tr.ab th{color:#888;background:#F5F5F5}
+.selb{font-size:12px;font-weight:700;color:#fff;background:#1F2F9E;border-radius:4px;padding:2px 8px}
+.sbtn.sl.on{background:#1F7A4B;border-color:#1F7A4B}
+.nt{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+.nt th,.nt td{border-bottom:1px solid #D9DEF3;padding:6px 8px;text-align:left;vertical-align:top}
+.nt thead th{background:#1F2F9E;color:#fff}
+.nt pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.6;margin:0;background:#F3F5FC;padding:10px;border-radius:8px}
 /* 集計 */
 .wrap{max-width:1280px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:18px;width:100%}
 .adm{overflow-y:auto;flex:1}
@@ -445,7 +451,7 @@ var Adm = {
       h += '<tr class="p' + (p.absent ? ' ab' : '') + '" onclick="Adm.toggle(' + p.no + ')"><td class="c">' + rks[i] + '</td><td class="c">' + p.no + '</td><th>' + esc(p.name) + '</th><td class="c">' + (p.grade ? gradeLabel(p.grade) : '') + '</td><td>' + esc(p.team) + '</td><td class="c"><span class="pos ' + posCls(p.pos) + '">' + esc(p.pos || '未定') + '</span></td>';
       p.items.forEach(function (x) { h += '<td class="n">' + fmt(x) + '</td>'; });
       h += '<td class="n">' + fmt(p.skill) + '</td><td class="n">' + (p.iv === null ? '－' : p.iv) + '</td><td class="n b">' + fmt(p.total) + '</td><td class="n g">' + fmt(p.avgTotal) + '</td><td>' +
-        (p.absent ? '<span class="inc">欠席</span>' : (p.note ? '<span class="dec">' + esc(p.note) + '</span> ' : '') + (p.complete ? '' : '<span class="inc">未入力あり</span>')) + '</td></tr>';
+        (p.absent ? '<span class="inc">欠席</span>' : (p.selected ? '<span class="selb">強化指定</span> ' : '') + (p.note ? '<span class="dec">' + esc(p.note) + '</span> ' : '') + (p.complete ? '' : '<span class="inc">未入力あり</span>')) + '</td></tr>';
       if (self.open[p.no]) {
         var t = p.detail.map(function (c, k) {
           return '<b>' + (k === 4 ? esc((p.pos || '') + '力') : ['サービス', 'レシーブ', 'フォア', 'バック'][k]) + '</b> ' + (c.length ? c.map(function (x) { return esc(x.name.replace(/[\s　]+/g, ' ').split(' ')[0]) + x.v; }).join('・') : '－');
@@ -453,9 +459,58 @@ var Adm = {
         h += '<tr class="dt"><td colspan="16">' + t + '　<b>面接</b> ' + (p.iv === null ? '－' : esc(p.ivBy.replace(/[\s　]+/g, ' ').split(' ')[0]) + p.iv) + self.editor(p) + '</td></tr>';
       }
     });
-    h += '</tbody></table></div></section></div></div>';
+    h += '</tbody></table></div></section>' + (ME.role === '管理' ? this.noticeHtml() : '') + '</div></div>';
     app.innerHTML = '<div class="app" style="height:100%">' + h + '</div>';
     document.querySelector('.adm').scrollTop = pos;
+  },
+  ntc: null, ntcOpen: {}, ntcBusy: false,
+  noticeHtml: function () {
+    var n = this.ntc, self = this;
+    var h = '<section class="sec noprint"><div class="line"><h2>結果の通知（代表者へのメール）</h2><button class="btn" onclick="Adm.loadNotice()">' + (n ? '表示を更新' : '通知の準備を表示') + '</button></div>';
+    if (!n) return h + '<p class="note">強化指定選手が決まったら、上の順位表で選手の行を押して「強化指定にする」を押してください。そのあと「通知の準備を表示」で、チームごとの文面を確かめてから送ります。</p></section>';
+    var pn = { 0: '－', 1: '①全員選考', 2: '②全員選考外', 3: '③混在' };
+    var miss = false, need = {};
+    n.teams.forEach(function (t) { t.need.forEach(function (k) { need[k] = true; }); });
+    h += '<div class="cards">';
+    h += '<div class="card"><span class="k">強化指定選手</span><span class="n">男子 ' + n.count['男子'] + '名・女子 ' + n.count['女子'] + '名</span><span style="font-size:13px">選考会議で決めた人数と合っているか確かめてください</span></div>';
+    var fh = '';
+    ['1', '2', '3'].forEach(function (k) {
+      if (need[k] && !n.files[k]) miss = true;
+      fh += '<span style="font-size:13px" class="' + (n.files[k] ? '' : (need[k] ? 'ng' : '')) + '">☆0' + k + '：' + (n.files[k] ? esc(n.files[k]) : (need[k] ? 'まだありません' : '（今回は使わない）')) + '</span>';
+    });
+    h += '<div class="card"><span class="k">添付のPDF（<a href="' + esc(n.folderUrl) + '" target="_blank">03_結果通知</a> フォルダ）</span>' + fh + '</div>';
+    h += '<div class="card"><span class="k">今日送れるメール</span><span class="n">残り ' + n.quota + '通</span></div></div>';
+    if (n.orphan.length) h += '<p class="ng">送付先シートにない所属の選手がいます：' + esc(n.orphan.join('、')) + '</p>';
+    var unsent = n.teams.filter(function (t) { return t.pattern && !t.sentAt; }).length;
+    h += '<div class="tw"><table class="nt"><thead><tr><th>チーム（宛先）</th><th>通知</th><th>強化指定</th><th>選考外・欠席</th><th>送信</th><th></th></tr></thead><tbody>';
+    n.teams.forEach(function (t) {
+      h += '<tr><td><b>' + esc(t.team) + '</b><br><span class="g" style="font-size:12px">' + esc(t.to) + '</span></td><td>' + pn[t.pattern] + '</td><td>' + esc(t.sel.join(' ')) + '</td><td>' + esc(t.non.join(' ')) + '</td><td>' + (t.sentAt ? '<span class="ok">' + esc(t.sentAt) + '</span>' : '未送信') + '</td><td>' +
+        (t.pattern ? '<button class="sbtn" onclick="Adm.toggleNotice(' + t.row + ')">' + (self.ntcOpen[t.row] ? '文面を閉じる' : '文面を見る') + '</button>' : '') + '</td></tr>';
+      if (self.ntcOpen[t.row]) h += '<tr><td colspan="6"><pre>' + esc('件名：' + n.subject + '\n\n' + t.body) + '</pre></td></tr>';
+    });
+    h += '</tbody></table></div>';
+    h += '<div class="line"><button class="btn" ' + (self.ntcBusy || miss ? 'disabled ' : '') + 'onclick="Adm.sendNotice(true)">テスト送信（坂倉あてに各パターン１通）</button>' +
+      '<button class="btn on" ' + (self.ntcBusy || miss || !unsent ? 'disabled ' : '') + 'onclick="Adm.sendNotice(false)">未送信のチームに一斉送信（' + unsent + '通）</button></div>';
+    if (miss) h += '<p class="ng" style="margin:0">添付のPDFがそろうと送信できます。</p>';
+    return h + '</section>';
+  },
+  loadNotice: function () {
+    apiGet({ action: 'notice' }).then(function (j) { j.subject = j.subject || '【岩手県中学生ソフトテニス連盟】令和８年度 第38回都道府県対抗全日本中学生ソフトテニス大会岩手県代表選手３次選考会の結果について（通知）'; Adm.ntc = j; Adm.render(); })
+      .catch(function (e) { alert('読み込めませんでした：' + e.message); });
+  },
+  toggleNotice: function (row) { this.ntcOpen[row] = !this.ntcOpen[row]; this.render(); },
+  sendNotice: function (test) {
+    var n = this.ntc, unsent = n.teams.filter(function (t) { return t.pattern && !t.sentAt; });
+    var msg = test ? '坂倉あて（' + 'sakakura0320@gmail.com' + '）に、パターンごとに１通ずつテスト送信します。よろしいですか？'
+      : unsent.length + 'チームの代表者に結果の通知を送ります。送ったメールは取り消せません。\n\n' + unsent.map(function (t) { return t.team; }).join('、') + '\n\n送りますか？';
+    if (!confirm(msg)) return;
+    Adm.ntcBusy = true; Adm.render();
+    apiPost({ action: test ? 'noticeTest' : 'noticeSend' }).then(function (j) {
+      Adm.ntcBusy = false;
+      if (!j.ok) throw new Error(j.error);
+      alert((test ? 'テスト送信しました：' : '送信しました：') + j.sent.join('、'));
+      Adm.loadNotice();
+    }).catch(function (e) { Adm.ntcBusy = false; Adm.render(); alert('送れませんでした：' + e.message); });
   },
   setTab: function (t) { this.tab = t; this.render(); },
   toggle: function (no) { this.open[no] = !this.open[no]; this.render(); },
@@ -464,7 +519,8 @@ var Adm = {
     if (!this.canEdit()) return '';
     var b = function (label, on, js, cls) { return '<button class="sbtn' + (cls || '') + (on ? ' on' : '') + '" onclick="' + js + '">' + label + '</button>'; };
     return '<div class="edit"><b>前後</b>' + b('前衛', p.pos === '前衛', 'Adm.setPlayer(' + p.no + ',{pos:\'前衛\'})') + b('後衛', p.pos === '後衛', 'Adm.setPlayer(' + p.no + ',{pos:\'後衛\'})') +
-      '<span style="width:12px"></span>' + b(p.absent ? '欠席を取り消す' : '欠席にする', p.absent, 'Adm.setPlayer(' + p.no + ',{absent:' + (p.absent ? 'false' : 'true') + '})', ' ab') + '</div>';
+      '<span style="width:12px"></span>' + b(p.absent ? '欠席を取り消す' : '欠席にする', p.absent, 'Adm.setPlayer(' + p.no + ',{absent:' + (p.absent ? 'false' : 'true') + '})', ' ab') +
+      (ME.role === '管理' && !p.absent ? '<span style="width:12px"></span>' + b(p.selected ? '強化指定を外す' : '強化指定にする', p.selected, 'Adm.setPlayer(' + p.no + ',{selected:' + (p.selected ? 'false' : 'true') + '})', ' sl') : '') + '</div>';
   },
   setPlayer: function (no, ch) {
     var p = this.data.players.filter(function (x) { return x.no === no; })[0];
