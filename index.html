@@ -74,10 +74,10 @@ tr.abs .cell{color:#777;font-size:13px}
 .rk tr.ab td,.rk tr.ab th{color:#888;background:#F5F5F5}
 .selb{font-size:12px;font-weight:700;color:#fff;background:#1F2F9E;border-radius:4px;padding:2px 8px}
 .sbtn.sl.on{background:#1F7A4B;border-color:#1F7A4B}
-.nt{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
-.nt th,.nt td{border-bottom:1px solid #D9DEF3;padding:6px 8px;text-align:left;vertical-align:top}
-.nt thead th{background:#1F2F9E;color:#fff}
-.nt pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.6;margin:0;background:#F3F5FC;padding:10px;border-radius:8px}
+.ntc{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+.ntc th,.ntc td{border-bottom:1px solid #D9DEF3;padding:6px 8px;text-align:left;vertical-align:top}
+.ntc thead th{background:#1F2F9E;color:#fff}
+.ntc pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.6;margin:0;background:#F3F5FC;padding:10px;border-radius:8px}
 /* 集計 */
 .wrap{max-width:1280px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:18px;width:100%}
 .adm{overflow-y:auto;flex:1}
@@ -338,7 +338,7 @@ var Rater = {
 };
 window.addEventListener('online', function () { if (ME && ME.role === '採点') Rater.flush(); });
 
-/* ========== 面接官 ========== */
+/* ========== 面接委員 ========== */
 var Iv = {
   roster: [], iv: {}, timer: null, busy: 0,
   load: function (d) {
@@ -359,7 +359,7 @@ var Iv = {
     var act = 0;
     this.roster.forEach(function (p) { if (p.absent) return; act++; var x = self.iv[p.no]; if (x) { all++; if (x.by === ME.name) mine++; } });
     var sc = document.getElementById('scroll'), pos = sc ? sc.scrollTop : 0;
-    var h = header('面接官', '<div class="cnt">入力済み<br><b>' + all + '</b>／' + act + '</div>') + dayTabs('Iv.load');
+    var h = header('面接委員', '<div class="cnt">入力済み<br><b>' + all + '</b>／' + act + '</div>') + dayTabs('Iv.load');
     h += '<div class="sync">面接した選手に、面接点（５点満点）を付けてください。あなたの入力：<b>' + mine + '名</b></div>';
     h += '<div class="scroll" id="scroll"><div class="list">';
     this.roster.forEach(function (p) {
@@ -482,7 +482,7 @@ var Adm = {
     h += '<div class="card"><span class="k">今日送れるメール</span><span class="n">残り ' + n.quota + '通</span></div></div>';
     if (n.orphan.length) h += '<p class="ng">送付先シートにない所属の選手がいます：' + esc(n.orphan.join('、')) + '</p>';
     var unsent = n.teams.filter(function (t) { return t.pattern && !t.sentAt; }).length;
-    h += '<div class="tw"><table class="nt"><thead><tr><th>チーム（宛先）</th><th>通知</th><th>強化指定</th><th>選考外・欠席</th><th>送信</th><th></th></tr></thead><tbody>';
+    h += '<div class="tw"><table class="ntc"><thead><tr><th>チーム（宛先）</th><th>通知</th><th>強化指定</th><th>選考外・欠席</th><th>送信</th><th></th></tr></thead><tbody>';
     n.teams.forEach(function (t) {
       h += '<tr><td><b>' + esc(t.team) + '</b><br><span class="g" style="font-size:12px">' + esc(t.to) + '</span></td><td>' + pn[t.pattern] + '</td><td>' + esc(t.sel.join(' ')) + '</td><td>' + esc(t.non.join(' ')) + '</td><td>' + (t.sentAt ? '<span class="ok">' + esc(t.sentAt) + '</span>' : '未送信') + '</td><td>' +
         (t.pattern ? '<button class="sbtn" onclick="Adm.toggleNotice(' + t.row + ')">' + (self.ntcOpen[t.row] ? '文面を閉じる' : '文面を見る') + '</button>' : '') + '</td></tr>';
