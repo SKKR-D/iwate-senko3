@@ -26,6 +26,16 @@ button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparen
 .sync{font-size:12px;padding:0 12px 4px;color:#555;flex-shrink:0;min-height:16px}
 .sync.ng{color:#C23A32;font-weight:700}
 .sync.wait{background:#FFF4A3;color:#1A1A1A;font-weight:700;padding:4px 12px}
+.bar .pill{height:36px}
+.sbar{padding:0 10px 6px;display:flex;align-items:center;gap:5px;flex-shrink:0}
+.sbar .lb{font-size:12px;font-weight:700;flex-shrink:0}
+.sp{flex:1;height:30px;border-radius:15px;font-size:12px;font-weight:700;border:1.5px solid #1F7A4B;background:#fff;color:#1F7A4B;padding:0 2px;white-space:nowrap}
+.sp.on{background:#1F7A4B;color:#fff}
+.syncrow{display:flex;align-items:flex-start;gap:6px;flex-shrink:0}
+.syncrow .sync{flex:1}
+.rs{flex-shrink:0;height:26px;margin:0 10px 4px 0;border-radius:13px;font-size:12px;font-weight:700;border:none;background:#1F7A4B;color:#fff;padding:0 12px}
+.t.sorted thead th{background:#1F7A4B}
+.t thead th small{display:block;font-size:10px;font-weight:400}
 .t td.tot{background:#F3F5FC;text-align:center;font-weight:700;font-size:15px;line-height:1.15}
 .t td.tot small{display:block;font-size:10px;font-weight:400;color:#555}
 .scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 8px 8px}
@@ -196,17 +206,20 @@ else apiGet({ action: 'me' }).then(function (j) {
 /* ========== 採点委員 ========== */
 var Rater = {
   items: ['サービス', 'レシーブ', 'フォア', 'バック', '力'], heads: ['サ', 'レ', 'フ', 'バ', '前衛力<br>後衛力', '計<br>順位'], maxs: [5, 5, 5, 5, 10],
-  roster: [], vals: {}, cur: [0, 0], dir: 'down', sending: false, failed: false,
+  roster: [], vals: {}, cur: [0, 0], dir: 'down', sending: false, failed: false, sort: 'no', order: null,
+  sortNames: { no: 'No順', all: '全員の順位', '前衛': '前衛の順位', '後衛': '後衛の順位' },
   qkey: function () { return 'senko3_q_' + T; },
   queue: function () { try { return JSON.parse(localStorage.getItem(this.qkey()) || '[]'); } catch (e) { return []; } },
   setQueue: function (q) { try { localStorage.setItem(this.qkey(), JSON.stringify(q)); } catch (e) {} },
   load: function (d) {
     if (d) DAY = d;
     app.innerHTML = '<div class="msg">読み込んでいます…</div>';
-    try { Rater.dir = localStorage.getItem('senko3_dir') || 'down'; } catch (e) {}
+    try { Rater.dir = localStorage.getItem('senko3_dir') || 'down'; Rater.sort = localStorage.getItem('senko3_sort') || 'no'; } catch (e) {}
+    if (!Rater.sortNames[Rater.sort]) Rater.sort = 'no';
     apiGet({ action: 'rater', day: DAY }).then(function (j) {
       Rater.roster = j.roster; Rater.vals = j.mine || {};
       Rater.queue().forEach(function (q) { if (q.day === DAY) Rater.vals[q.no + '-' + q.item] = q.v; });
+      Rater.order = Rater.computeOrder();
       Rater.cur = Rater.firstEmpty();
       Rater.render(); Rater.flush();
     }).catch(fatal);
@@ -220,7 +233,8 @@ var Rater = {
       var sig = function (ro) { return ro.map(function (p) { return p.no + p.pos + (p.absent ? 'x' : ''); }).join(','); };
       if (sig(j.roster) === sig(self.roster)) return;
       self.roster = j.roster;
-      if (self.roster[self.cur[0]] && self.roster[self.cur[0]].absent) self.cur = self.firstEmpty();
+      self.order = self.computeOrder();
+      if (!self.visible(self.cur[0]) || (self.roster[self.cur[0]] && self.roster[self.cur[0]].absent)) self.cur = self.firstEmpty();
       var sc = document.getElementById('scroll'), pos = sc ? sc.scrollTop : 0;
       self.render();
       document.getElementById('scroll').scrollTop = pos;
@@ -228,10 +242,41 @@ var Rater = {
     }).catch(function () {});
   },
   firstEmpty: function () {
-    var R = this.roster.length;
-    for (var c = 0; c < 5; c++) for (var r = 0; r < R; r++) if (!this.roster[r].absent && this.vals[this.roster[r].no + '-' + c] === undefined) return [r, c];
-    for (var k = 0; k < R; k++) if (!this.roster[k].absent) return [k, 0];
-    return [0, 0];
+    var o = this.order || [], i, r;
+    for (var c = 0; c < 5; c++) for (i = 0; i < o.length; i++) { r = o[i]; if (!this.roster[r].absent && this.vals[this.roster[r].no + '-' + c] === undefined) return [r, c]; }
+    for (i = 0; i < o.length; i++) if (!this.roster[o[i]].absent) return [o[i], 0];
+    return [o.length ? o[0] : 0, 0];
+  },
+  visible: function (r) { return (this.order || []).indexOf(r) >= 0; },
+  sumOf: function (p) {
+    var s = 0, n = 0;
+    for (var c = 0; c < 5; c++) { var v = this.vals[p.no + '-' + c]; if (v !== undefined) { s += v; n++; } }
+    return { s: s, n: n };
+  },
+  inSet: function (p) { return this.sort === '前衛' || this.sort === '後衛' ? p.pos === this.sort : true; },
+  computeOrder: function () {
+    var self = this, idx = [];
+    for (var r = 0; r < this.roster.length; r++) if (this.inSet(this.roster[r])) idx.push(r);
+    if (this.sort === 'no') return idx;
+    var full = [], part = [], abs = [];
+    idx.forEach(function (r) {
+      var p = self.roster[r];
+      if (p.absent) abs.push(r); else if (self.sumOf(p).n === 5) full.push(r); else part.push(r);
+    });
+    full.sort(function (a, b) { return (self.sumOf(self.roster[b]).s - self.sumOf(self.roster[a]).s) || (a - b); });
+    return full.concat(part, abs);
+  },
+  setSort: function (s) {
+    this.sort = s; try { localStorage.setItem('senko3_sort', s); } catch (e) {}
+    this.order = this.computeOrder();
+    if (!this.visible(this.cur[0]) || this.roster[this.cur[0]].absent) this.cur = this.firstEmpty();
+    this.render();
+    var sc = document.getElementById('scroll'); if (sc && s !== 'no') sc.scrollTop = 0;
+  },
+  resort: function () {
+    var sc = document.getElementById('scroll'), pos = sc ? sc.scrollTop : 0;
+    this.order = this.computeOrder(); this.render();
+    document.getElementById('scroll').scrollTop = pos;
   },
   label: function (r, c) { var p = this.roster[r].pos; return c === 4 ? (p ? p + '力' : '前衛力／後衛力') : this.items[c]; },
   done: function () { var n = 0, self = this; this.roster.forEach(function (p) { if (p.absent) return; for (var c = 0; c < 5; c++) if (self.vals[p.no + '-' + c] !== undefined) n++; }); return n; },
@@ -243,10 +288,16 @@ var Rater = {
     h += '<div class="bar"><span style="font-size:13px;font-weight:700">押したら</span>' +
       '<button class="pill' + (this.dir === 'down' ? ' on' : '') + '" onclick="Rater.setDir(\'down\')">↓ 下の選手へ</button>' +
       '<button class="pill' + (this.dir === 'right' ? ' on' : '') + '" onclick="Rater.setDir(\'right\')">→ 右の項目へ</button></div>';
-    h += '<div class="sync" id="sync"></div><div class="scroll" id="scroll"><table class="t"><thead><tr><th style="width:29%">選手</th>';
+    h += '<div class="sbar"><span class="lb">並び</span>';
+    ['no', 'all', '前衛', '後衛'].forEach(function (k) { h += '<button class="sp' + (self.sort === k ? ' on' : '') + '" onclick="Rater.setSort(\'' + k + '\')">' + self.sortNames[k] + '</button>'; });
+    h += '</div>';
+    var sorted = this.sort !== 'no';
+    h += '<div class="syncrow"><div class="sync" id="sync"></div><button class="rs" id="resort" style="display:none" onclick="Rater.resort()">並び直す</button></div>';
+    h += '<div class="scroll" id="scroll"><table class="t' + (sorted ? ' sorted' : '') + '"><thead><tr><th style="width:29%">選手' + (sorted ? '<small>' + this.sortNames[this.sort] + '順（' + this.order.filter(function (r) { return !self.roster[r].absent; }).length + '名）</small>' : '') + '</th>';
     this.heads.forEach(function (x, i) { h += '<th style="width:' + (i === 4 ? 14 : (i === 5 ? 9 : 12)) + '%">' + x + '</th>'; });
     h += '</tr></thead><tbody>';
-    this.roster.forEach(function (p, r) {
+    this.order.forEach(function (r) {
+      var p = self.roster[r];
       h += '<tr id="tr' + r + '"' + (p.absent ? ' class="abs"' : '') + '><th class="pl"><span class="no">' + p.no + '</span><span class="nm">' + esc(p.name) + '</span><br><span class="ps ' + posCls(p.pos) + '" style="margin-left:22px">' + esc(p.pos || '前後未定') + (p.grade ? '・' + gradeLabel(p.grade) : '') + '</span></th>';
       for (var c = 0; c < 5; c++) h += '<td id="c' + r + '_' + c + '"><button class="cell"' + (p.absent ? ' disabled' : ' onclick="Rater.pick(' + r + ',' + c + ')"') + '></button></td>';
       h += '<td class="tot" id="t' + r + '"></td></tr>';
@@ -254,11 +305,12 @@ var Rater = {
     h += '</tbody></table></div><div class="pad" id="pad"></div>';
     app.innerHTML = '<div class="app narrow" style="height:100%">' + h + '</div>';
     for (var r = 0; r < this.roster.length; r++) for (var c = 0; c < 5; c++) this.paintCell(r, c);
+    if (!this.order.length) { document.getElementById('pad').innerHTML = ''; this.paintSync(); return; }
     this.paintCur(); this.paintSync(); this.paintTotals();
   },
   paintTotals: function () {
     var self = this, sums = this.roster.map(function (p) {
-      if (p.absent) return null;
+      if (p.absent || !self.inSet(p)) return null;
       var s = 0, n = 0;
       for (var c = 0; c < 5; c++) { var v = self.vals[p.no + '-' + c]; if (v !== undefined) { s += v; n++; } }
       return n ? s : null;
@@ -268,9 +320,12 @@ var Rater = {
       var el = document.getElementById('t' + r); if (!el) return;
       el.innerHTML = s === null ? '' : s + '<small>' + (sorted.indexOf(s) + 1) + '位</small>';
     });
+    var rs = document.getElementById('resort');
+    if (rs) rs.style.display = this.sort !== 'no' && this.computeOrder().join(',') !== (this.order || []).join(',') ? '' : 'none';
   },
   paintCell: function (r, c) {
     var v = this.vals[this.roster[r].no + '-' + c], b = document.querySelector('#c' + r + '_' + c + ' .cell');
+    if (!b) return;
     if (this.roster[r].absent) { b.textContent = c === 2 ? '欠席' : ''; b.className = 'cell'; return; }
     b.textContent = v === undefined ? '－' : v; b.className = 'cell' + (v === undefined ? ' e' : '');
     b.setAttribute('aria-label', this.roster[r].name + ' ' + this.label(r, c));
@@ -303,11 +358,12 @@ var Rater = {
     this.paintCur(); this.flush();
   },
   next: function (r, c) {
-    var R = this.roster.length, n = [r, c];
+    var o = this.order, R = o.length, n = [o.indexOf(r), c];
+    if (n[0] < 0) return [r, c];
     for (var g = 0; g < R * 5; g++) {
       if (this.dir === 'down') n = n[0] + 1 < R ? [n[0] + 1, n[1]] : [0, Math.min(n[1] + 1, 4)];
       else n = n[1] + 1 < 5 ? [n[0], n[1] + 1] : [Math.min(n[0] + 1, R - 1), 0];
-      if (!this.roster[n[0]].absent) return n;
+      if (!this.roster[o[n[0]]].absent) return [o[n[0]], n[1]];
     }
     return [r, c];
   },
