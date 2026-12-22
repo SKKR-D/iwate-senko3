@@ -608,7 +608,8 @@ var Adm = {
       if (self.finOpen[t.row]) h += '<tr><td colspan="6"><pre>' + esc('件名：' + f.subject + '\nBCC：スタッフ' + f.bccCount + '名\n\n' + t.body) + '</pre></td></tr>';
     });
     h += '</tbody></table></div>';
-    var can = f.ready && docsOk && f.yoko && !self.finBusy;
+    var can = f.ready && docsOk && f.docsFresh && f.yoko && !self.finBusy;
+    if (docsOk && !f.docsFresh) h += '<p class="ng" style="margin:0">文書を作ったあとにＡ・Ｂが変わっています。「文書を作り直す」を押してください。</p>';
     h += '<div class="line"><button class="btn" ' + (can ? '' : 'disabled ') + 'onclick="Adm.sendFinal(true)">テスト送信（坂倉あてにＡ・Ｂ・ＡＢを１通ずつ）</button>' +
       '<button class="btn on" ' + (can && unsentT && f.mailQuota >= need ? '' : 'disabled ') + 'onclick="Adm.sendFinal(false)">未送信のチームに一斉送信（' + unsentT + '通・BCC' + f.bccCount + '名）</button></div>';
     if (self.finBusy) h += '<p class="note" style="margin:0">処理中です。しばらくお待ちください…</p>';
