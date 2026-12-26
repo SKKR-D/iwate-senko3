@@ -597,21 +597,27 @@ var Adm = {
       '<button class="sbtn" ' + (!f.ready || self.finBusy ? 'disabled ' : '') + 'onclick="Adm.makeFinal()">' + (docsOk ? '文書を作り直す' : '文書を作る') + '</button>' +
       (f.ready ? '<span class="g" style="font-size:11px">Ａ・Ｂを変えたら作り直してください</span>' : '<span class="ng" style="font-size:12px">Ａ・Ｂの人数がそろうと作れます</span>') + '</div>';
     h += '<div class="card"><span class="k">実施要項（フォルダに「実施要項」で始まるPDF）</span>' + (f.yoko ? '<span class="ok" style="font-size:13px">' + esc(f.yoko) + '</span>' : '<span class="ng" style="font-size:13px">まだありません</span>') + '</div>';
-    var unsentT = f.teams.filter(function (t) { return !t.sentAt; }).length, need = unsentT * (1 + f.bccCount);
-    h += '<div class="card"><span class="k">今日送れるメール（宛先の人数）</span><span class="n">残り ' + f.mailQuota + '人分</span><span style="font-size:12px">一斉送信で使う：' + unsentT + '通 ×（代表者１＋BCC' + f.bccCount + '）＝' + need + '人分</span>' + (f.mailQuota < need ? '<span class="ng" style="font-size:12px">足りません</span>' : '') + '</div></div>';
+    var unsentT = f.teams.filter(function (t) { return !t.sentAt; }).length, need = unsentT ? unsentT + 1 + f.bccCount : 0;
+    h += '<div class="card"><span class="k">今日送れるメール（宛先の人数）</span><span class="n">残り ' + f.mailQuota + '人分</span><span style="font-size:12px">一斉送信で使う：代表者' + unsentT + '人分＋スタッフ用１通（' + (1 + f.bccCount) + '人分）＝' + need + '人分</span>' + (f.mailQuota < need ? '<span class="ng" style="font-size:12px">足りません</span>' : '') + '</div></div>';
     var pl = { A: 'Ａ 全員代表', B: 'Ｂ 全員強化指定Ｂ', AB: 'ＡＢ 混在' };
     h += '<div class="tw"><table class="ntc"><thead><tr><th>チーム（宛先）</th><th>通知</th><th>選手</th><th>添付</th><th>送信</th><th></th></tr></thead><tbody>';
     f.teams.forEach(function (t) {
       h += '<tr><td><b>' + esc(t.team) + '</b><br><span class="g" style="font-size:12px">' + esc(t.to) + '</span></td><td>' + (pl[t.pattern] || '－') + '</td><td>' +
         t.players.map(function (p) { return esc(p.name) + '（' + (p.cls === 'A' ? 'Ａ' : (p.cls === 'B' ? 'Ｂ' : '未定')) + '）'; }).join('<br>') + '</td><td>' + t.att.length + '件</td><td>' +
         (t.sentAt ? '<span class="ok">' + esc(t.sentAt) + '</span>' : '未送信') + '</td><td><button class="sbtn" onclick="Adm.toggleFinal(' + t.row + ')">' + (self.finOpen[t.row] ? '文面を閉じる' : '文面を見る') + '</button></td></tr>';
-      if (self.finOpen[t.row]) h += '<tr><td colspan="6"><pre>' + esc('件名：' + f.subject + '\nBCC：スタッフ' + f.bccCount + '名\n\n' + t.body) + '</pre></td></tr>';
+      if (self.finOpen[t.row]) h += '<tr><td colspan="6"><pre>' + esc('件名：' + f.subject + '\n\n' + t.body) + '</pre></td></tr>';
     });
     h += '</tbody></table></div>';
+    if (f.staffBody) {
+      h += '<div class="line"><span>スタッフ' + f.bccCount + '名への写し（まとめて１通）：' + (f.staffSentAt ? '<span class="ok">' + esc(f.staffSentAt) + ' 送信済み</span>' : '未送信') + '</span>' +
+        '<button class="sbtn" onclick="Adm.toggleFinal(\'staff\')">' + (self.finOpen.staff ? '文面を閉じる' : '文面を見る') + '</button>' +
+        (!unsentT && !f.staffSentAt ? '<button class="sbtn on" ' + (self.finBusy ? 'disabled ' : '') + 'onclick="Adm.sendStaff()">スタッフへの写しだけ送る</button>' : '') + '</div>';
+      if (self.finOpen.staff) h += '<pre>' + esc('件名：' + f.staffSubject + '\n添付：決定通知（所属長あて・保護者あてのＡとＢ）、実施要項\n\n' + f.staffBody) + '</pre>';
+    }
     var can = f.ready && docsOk && f.docsFresh && f.yoko && !self.finBusy;
     if (docsOk && !f.docsFresh) h += '<p class="ng" style="margin:0">文書を作ったあとにＡ・Ｂが変わっています。「文書を作り直す」を押してください。</p>';
-    h += '<div class="line"><button class="btn" ' + (can ? '' : 'disabled ') + 'onclick="Adm.sendFinal(true)">テスト送信（坂倉あてにＡ・Ｂ・ＡＢを１通ずつ）</button>' +
-      '<button class="btn on" ' + (can && unsentT && f.mailQuota >= need ? '' : 'disabled ') + 'onclick="Adm.sendFinal(false)">未送信のチームに一斉送信（' + unsentT + '通・BCC' + f.bccCount + '名）</button></div>';
+    h += '<div class="line"><button class="btn" ' + (can ? '' : 'disabled ') + 'onclick="Adm.sendFinal(true)">テスト送信（坂倉あてにＡ・Ｂ・ＡＢとスタッフ用を１通ずつ）</button>' +
+      '<button class="btn on" ' + (can && unsentT && f.mailQuota >= need ? '' : 'disabled ') + 'onclick="Adm.sendFinal(false)">未送信のチームに一斉送信（' + unsentT + '通＋スタッフ用１通）</button></div>';
     if (self.finBusy) h += '<p class="note" style="margin:0">処理中です。しばらくお待ちください…</p>';
     return h + '</section>';
   },
@@ -633,14 +639,27 @@ var Adm = {
   toggleFinal: function (row) { this.finOpen[row] = !this.finOpen[row]; this.render(); },
   sendFinal: function (test) {
     var f = this.fin, unsent = f.teams.filter(function (t) { return !t.sentAt; });
-    var msg = test ? '坂倉あて（sakakura0320@gmail.com）に、Ａ・Ｂ・ＡＢを１通ずつテスト送信します。BCCは入りません。よろしいですか？'
-      : unsent.length + 'チームの代表者に最終選考会の結果を送ります（BCC：スタッフ' + f.bccCount + '名）。送ったメールは取り消せません。\n\n' + unsent.map(function (t) { return t.team; }).join('、') + '\n\n送りますか？';
+    var msg = test ? '坂倉あて（sakakura0320@gmail.com）に、Ａ・Ｂ・ＡＢとスタッフ用を１通ずつテスト送信します。団体とスタッフには送りません。よろしいですか？'
+      : unsent.length + 'チームの代表者に最終選考会の結果を送り、そのあとスタッフ' + f.bccCount + '名へ写しを１通送ります。送ったメールは取り消せません。\n\n' + unsent.map(function (t) { return t.team; }).join('、') + '\n\n送りますか？';
     if (!confirm(msg)) return;
     Adm.finBusy = true; Adm.render();
     apiPost({ action: test ? 'finalTest' : 'finalSend' }).then(function (j) {
       Adm.finBusy = false;
       if (!j.ok) throw new Error(j.error);
-      alert((test ? 'テスト送信しました：' : '送信しました：') + j.sent.join('、'));
+      alert((test ? 'テスト送信しました：' : '送信しました：') + j.sent.join('、') +
+        (j.failed && j.failed.length ? '\n\n送れなかった団体：' + j.failed.join('、') + '\n宛先を確かめて、もう一度「一斉送信」を押してください（送信済みの団体には送りません）。' : '') +
+        (j.staffErr ? '\n\nスタッフ用の１通は送れませんでした：' + j.staffErr : '\n\nスタッフ用の１通も送りました。') +
+        (test ? '' : '\n\n宛先に届かずに戻ってきたメールがないか、少し時間をおいて連盟の受信箱を確かめてください。'));
+      Adm.loadFinal();
+    }).catch(function (e) { Adm.finBusy = false; Adm.render(); alert('送れませんでした：' + e.message); });
+  },
+  sendStaff: function () {
+    if (!confirm('スタッフ' + this.fin.bccCount + '名へ、写しを１通送ります。よろしいですか？')) return;
+    Adm.finBusy = true; Adm.render();
+    apiPost({ action: 'finalStaff' }).then(function (j) {
+      Adm.finBusy = false;
+      if (!j.ok) throw new Error(j.error);
+      alert('スタッフへの写しを送りました。');
       Adm.loadFinal();
     }).catch(function (e) { Adm.finBusy = false; Adm.render(); alert('送れませんでした：' + e.message); });
   },
